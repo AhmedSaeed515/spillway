@@ -116,6 +116,15 @@ export class Character {
       ]);
     }
 
+    // a small glove wedge filling the hole the cut left in the right fist
+    this.glove = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0x11181d, roughness: 0.7, metalness: 0.1 })
+    );
+    this.glove.position.set(0.20 - JOINTS.handR[0], 1.10 - JOINTS.handR[1], 0.28 - JOINTS.handR[2]);
+    this.glove.scale.set(1.15, 1.0, 1.25);
+    this.bones.handR.add(this.glove);
+
     // visor glow over the face
     this.visor = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.055),
       new THREE.MeshBasicMaterial({ color: c.visor, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));

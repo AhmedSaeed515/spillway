@@ -94,8 +94,20 @@ const PAL = {
   dark: new THREE.Color(0x0a1013),       // under-suit
   visor: new THREE.Color(0xd8fbff),
 };
-// team colour lives only on accents, never on the armour
-const ACCENT = { us: new THREE.Color(0x4fe8ff), them: new THREE.Color(0xff7a34) };
+// team one is blue, team two is red: the armour plate carries the team hue,
+// the metal, the under-suit and the wing frame stay neutral
+const TEAM = {
+  us: {
+    plate: new THREE.Color(0x1b8496), plateDark: new THREE.Color(0x0a3f49),
+    cloth: new THREE.Color(0x86a8ad), clothLight: new THREE.Color(0xb6ccce),
+    accent: new THREE.Color(0x4fe8ff),
+  },
+  them: {
+    plate: new THREE.Color(0x93291f), plateDark: new THREE.Color(0x3a0e0a),
+    cloth: new THREE.Color(0x9a8884), clothLight: new THREE.Color(0xc4b3ac),
+    accent: new THREE.Color(0xff3a2a),
+  },
+};
 
 // boots at y=0, 1.8 m to the top of the head (wings go higher, that is fine)
 export const BODY_SCALE = 0.994;
@@ -129,6 +141,8 @@ export function cutRifle(positions, indices, keepRadius = 0.125) {
     const cy = (positions[a * 3 + 1] + positions[b * 3 + 1] + positions[c * 3 + 1]) / 3;
     const cz = (positions[a * 3 + 2] + positions[b * 3 + 2] + positions[c * 3 + 2]) / 3;
     let drop = false;
+    // strap and stock leftovers that hang in front of the shins
+    if (cz > 0.21 && cy < 0.98 && Math.abs(cx) > 0.08) drop = true;
     if (cz > RIFLE_BOX.z && cy > RIFLE_BOX.y0 && cy < RIFLE_BOX.y1 && Math.abs(cx) < RIFLE_BOX.ax) {
       let near = 1e9;
       for (const [p0, p1] of HAND_SEGS) near = Math.min(near, segDist3([cx, cy, cz], p0, p1));
@@ -196,7 +210,8 @@ function colourise(pos, nrm, team) {
   const n = pos.length / 3;
   const col = new Float32Array(n * 3);
   const c = new THREE.Color();
-  const accent = ACCENT[team === 'them' ? 'them' : 'us'];
+  const T = TEAM[team === 'them' ? 'them' : 'us'];
+  const plate = T.plate, plateDark = T.plateDark, cloth = T.cloth, clothLight = T.clothLight, accent = T.accent;
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
     const ax = Math.abs(x);
@@ -219,16 +234,16 @@ function colourise(pos, nrm, team) {
     let panel = 0; for (const s0 of SPARS) if (span > s0) panel++;
     const panelTone = (hash(panel, 3.1) - 0.5) * 0.16;
     const ripple = 0.05 * Math.sin(span * 21 + chord * 9) + 0.04 * (hash(Math.round(span * 40), Math.round(chord * 12)) - 0.5);
-    const membrane = PAL.cloth.clone().lerp(PAL.clothLight, 0.45 * (1 - chord) + 0.2 * panelTone * 4 * 0.25);
+    const membrane = cloth.clone().lerp(clothLight, 0.45 * (1 - chord) + 0.2 * panelTone * 4 * 0.25);
     membrane.offsetHSL(0, 0, panelTone + ripple);
     // the rim: the outer edge of the wing and the trailing edge catch the light
     const rim = Math.max(1 - smooth(span, 0.90, 0.99), smooth(chord, 0.90, 0.99) * 0.6);
 
-    c.copy(PAL.plate).lerp(PAL.plateDark, 0.35 * (1 - head) * (1 - wing));
+    c.copy(plate).lerp(plateDark, 0.35 * (1 - head) * (1 - wing));
     c.lerp(membrane, wing);
     c.lerp(PAL.sparLight, wing * frame * 0.35);
     c.lerp(PAL.spar, wing * frame * 0.85);
-    c.lerp(PAL.clothLight, wing * rim * 0.55);
+    c.lerp(clothLight, wing * rim * 0.55);
 
     // --- rifle: lifted value with a sheen along the top of the barrel
     c.lerp(PAL.metal, rifle);
