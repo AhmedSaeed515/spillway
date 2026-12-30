@@ -217,7 +217,12 @@ function colourise(pos, nrm, team) {
     const ax = Math.abs(x);
     const ny = nrm[i * 3 + 1];
     const wing = smooth(ax, 0.38, 0.50);
-    const rifle = smooth(z, 0.19, 0.27) * smooth(y, 0.58, 0.68) * (1 - smooth(y, 1.34, 1.44)) * (1 - smooth(ax, 0.32, 0.42));
+    // the rifle mask also caught the hands, which sat inside its box; the fist
+    // has to take the arm's team colour, so the hand segments are exempt
+    let nearHand = 1e9;
+    for (const [p0, p1] of HAND_SEGS) nearHand = Math.min(nearHand, segDist3([x, y, z], p0, p1));
+    const handK = 1 - smooth(nearHand, 0.10, 0.15);
+    const rifle = smooth(z, 0.19, 0.27) * smooth(y, 0.58, 0.68) * (1 - smooth(y, 1.34, 1.44)) * (1 - smooth(ax, 0.32, 0.42)) * (1 - handK);
     const head = smooth(y, 1.55, 1.66);
     const visorBand = smooth(y, 1.58, 1.63) * (1 - smooth(y, 1.72, 1.77)) * smooth(z, 0.06, 0.14) * (1 - smooth(ax, 0.10, 0.16));
     const legs = 1 - smooth(y, 0.55, 0.95);
