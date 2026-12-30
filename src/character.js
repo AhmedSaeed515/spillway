@@ -117,25 +117,24 @@ export class Character {
       ]);
     }
 
-    // a small glove wedge filling the hole the cut left in the right fist
-    this.glove = new THREE.Mesh(
-      new THREE.SphereGeometry(0.055, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0x11181d, roughness: 0.7, metalness: 0.1 })
-    );
-    this.glove.position.set(0.20 - JOINTS.handR[0], 1.10 - JOINTS.handR[1], 0.28 - JOINTS.handR[2]);
-    this.glove.scale.set(1.15, 1.0, 1.25);
-    this.bones.handR.add(this.glove);
-
     // the rifle, socketed on the right hand. Modelled along +x, so it is turned
     // a quarter turn to lie along the character's forward axis, and scaled from
     // its 2-unit length to a real rifle's 0.95 m.
     this.weapon = null;
-    weaponProp('assets/rifle.glb', {
-      scale: 0.475, ry: -Math.PI / 2, pos: [0.0, -0.03, 0.02],
-    }).then((m) => {
-      this.weapon = m;
-      this.bones.handR.add(m);
-    }).catch((e) => { console.warn('rifle socket failed', e.message); });
+    this.weaponKind = 'rifle';
+    this.weaponProps = {};
+    for (const kind of ['rifle', 'shotgun']) {
+      const opts = kind === 'rifle'
+        ? { scale: 0.475, ry: -Math.PI / 2, pos: [0.0, -0.03, 0.02] }
+        : { scale: 0.46, ry: -Math.PI / 2, pos: [0.0, -0.03, 0.06], color: 0x6d757c, roughness: 0.55, metalness: 0.35 };
+      weaponProp('assets/' + kind + '.glb', opts).then((m) => {
+        m.material = m.material.clone();     // own material, so the near-camera fade can touch it
+        m.visible = kind === this.weaponKind;
+        this.weaponProps[kind] = m;
+        if (kind === this.weaponKind) this.weapon = m;
+        this.bones.handR.add(m);
+      }).catch((e) => { console.warn(kind + ' socket failed', e.message); });
+    }
 
     // visor glow over the face
     this.visor = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.055),
@@ -154,6 +153,31 @@ export class Character {
   }
 
   // state: { speed, onGround, jetting, sliding, aimPitch }
+  setWeapon(kind) {
+    if (!this.weaponProps[kind]) return;
+    this.weaponKind = kind;
+    for (const k in this.weaponProps) this.weaponProps[k].visible = k === kind;
+    this.weapon = this.weaponProps[kind];
+  }
+
+  // fade the body out when the camera is pulled in close, so hugging a wall
+  // never shows the inside of the mesh
+  setNearFade(a) {
+    if (a < 0.999) {
+      if (!this.mat.transparent) { this.mat.transparent = true; this.mat.needsUpdate = true; }
+      this.mat.opacity = a;
+    } else if (this.mat.transparent) {
+      this.mat.opacity = 1;
+      this.mat.transparent = false;
+      this.mat.needsUpdate = true;
+    }
+    for (const k in this.weaponProps) {
+      const m = this.weaponProps[k];
+      m.visible = (k === this.weaponKind) && a > 0.05;
+      if (m.material) { m.material.transparent = a < 0.999; m.material.opacity = a; }
+    }
+  }
+
   animate(dt, st) {
     this.t += dt;
     const spd = st.speed || 0;

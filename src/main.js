@@ -282,6 +282,7 @@ function buildDust() {
 // ---- loop
 const clock = new THREE.Clock();
 let acc = 0;
+const camChest = new THREE.Vector3();
 let lastHp = 100;
 let frames = 0, fpsT = 0, fps = 60;
 let endDelay = 0;
@@ -361,6 +362,14 @@ function loop() {
     }
 
     player.update(dt, level, match.actors, t, fx);
+    // the camera pulls in when he hugs a wall, so fade his own body out before it
+    // fills the screen: solid past 1.2 m, gone by 0.5 m
+    if (player.character) {
+      // measure to the chest, not the boots: the camera sits at head height
+      camChest.set(player.pos.x, player.pos.y + 1.1, player.pos.z);
+      const cd = camera.position.distanceTo(camChest);
+      player.character.setNearFade(THREE.MathUtils.clamp((cd - 0.5) / 0.7, 0, 1));
+    }
     for (const b of match.bots) b.update(dt, level, match.actors, t, fx, match);
     match.update(dt, t);
     weapon.update(dt, player);
