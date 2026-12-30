@@ -78,17 +78,17 @@ export class Character {
       // down and back, whatever the wing bone is doing
       const n = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.05, 0.1, 8), nozzleMat);
       n.position.set(s * 0.26, 1.30, -0.36);
-      this.pose.add(n);
+      this.root.add(n);
       this.nozzles.push(n);
 
       const plume = new THREE.Group();
-      plume.position.set(s * 0.26, 1.30 - 0.95, -0.36);
-      plume.rotation.x = Math.PI + 0.38;
+      plume.position.set(s * 0.26, 1.30, -0.36);
+      plume.rotation.x = Math.PI - 0.38;   // down and back in root space, which carries yaw only
       const f = new THREE.Mesh(new THREE.ConeGeometry(0.085, 1.3, 10, 1, true), jetMat);
       f.position.y = -0.65;
       plume.add(f);
       plume.visible = false;
-      this.pose.add(plume);
+      this.root.add(plume);
       this.flames.push(plume);
     }
 
@@ -142,7 +142,7 @@ export class Character {
     this.jetMat.opacity = 0.45 + this.jetAmt * 0.5;
     for (let i = 0; i < this.flames.length; i++) {
       const w = this.thrusters[i].getWorldPosition(this._wp || (this._wp = new THREE.Vector3()));
-      const local = this.pose.worldToLocal(w.clone());
+      const local = this.root.worldToLocal(w.clone());
       this.flames[i].position.copy(local);
       this.nozzles[i].position.copy(local);
     }
