@@ -4,12 +4,16 @@ import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG } from './config.js';
 
 export class Weapon {
-  constructor(camera, fx, viewScene, viewCam) {
+  constructor(camera, fx, viewScene, viewCam, kind = 'rifle') {
     this.camera = camera;
+    this.kind = kind;
+    this.S = CONFIG.weapons[kind] || CONFIG.weapons.rifle;
+    this.bank = {};
     this.fx = fx;
     this.viewScene = viewScene || null;
     this.viewCam = viewCam || camera;
-    this.ammo = CONFIG.magSize;
+    this.ammo = this.S.magSize;
+    this.reserve = this.S.reserve;
     this.reloading = 0;
     this.cool = 0;
     this.kick = 0;
@@ -174,16 +178,32 @@ export class Weapon {
     else this.camera.add(key);
   }
 
+  setKind(kind) {
+    if (kind === this.kind) return;
+    this.bank[this.kind] = { ammo: this.ammo, reserve: this.reserve };
+    this.kind = kind;
+    this.S = CONFIG.weapons[kind] || CONFIG.weapons.rifle;
+    const b = this.bank[kind];
+    this.ammo = b ? b.ammo : this.S.magSize;
+    this.reserve = b ? b.reserve : this.S.reserve;
+    this.reloading = 0; this.cool = 0; this.kick = 0;
+    if (this.group && this.group.parent) this.group.parent.remove(this.group);
+    this.buildModel();
+  }
+
   startReload() {
-    if (this.reloading > 0 || this.ammo === CONFIG.magSize) return;
-    this.reloading = CONFIG.reloadTime;
+    if (this.reloading > 0 || this.ammo >= this.S.magSize || this.reserve <= 0) return;
+    this.reloading = this.S.reloadTime;
   }
 
   update(dt, player) {
     if (this.cool > 0) this.cool -= dt;
     if (this.reloading > 0) {
       this.reloading -= dt;
-      if (this.reloading <= 0) { this.ammo = CONFIG.magSize; this.reloading = 0; }
+      if (this.reloading <= 0) {
+        const take = Math.min(this.S.magSize - this.ammo, this.reserve);
+        this.ammo += take; this.reserve -= take; this.reloading = 0;
+      }
     }
     this.kickVel += -this.kick * 165 * dt;
     this.kickVel *= 1 - Math.min(1, dt * 16);
@@ -199,7 +219,7 @@ export class Weapon {
     this.group.scale.setScalar(sc);
 
     const target = this.basePos.clone().lerp(this.adsPos, ads);
-    const rl = this.reloading > 0 ? 1 - this.reloading / CONFIG.reloadTime : 0;
+    const rl = this.reloading > 0 ? 1 - this.reloading / this.S.reloadTime : 0;
     const reloadDip = this.reloading > 0 ? Math.sin(rl * Math.PI) * 0.15 : 0;
     this.group.position.set(
       target.x + this.swayX * (1 - ads),
@@ -225,21 +245,24 @@ export class Weapon {
     if (this.reloading > 0 || this.cool > 0) return false;
     if (this.ammo <= 0) { this.startReload(); return false; }
     this.ammo--;
-    this.cool = 1 / CONFIG.fireRate;
-    this.kickVel += 0.6;
+    this.cool = 1 / this.S.fireRate;
+    this.kickVel += this.S.kick;
     player.recoilVel += 2.4;
     player.shake = Math.max(player.shake, 0.12);
     player.muzzleFlash = 1;
 
     const eye = player.eyePos();
+    const spread = THREE.MathUtils.lerp(this.S.spreadHip, this.S.spreadAds, player.adsAmt);
+    const pellets = this.S.pellets || 1;
+    let hitOut = null;
+    for (let pi = 0; pi < pellets; pi++) {
     const dir = player.forward(new THREE.Vector3());
-    const spread = THREE.MathUtils.lerp(CONFIG.spreadHip, CONFIG.spreadAds, player.adsAmt);
     dir.x += (Math.random() - 0.5) * spread * 2;
     dir.y += (Math.random() - 0.5) * spread * 2;
     dir.z += (Math.random() - 0.5) * spread * 2;
     dir.normalize();
 
-    let bestDist = CONFIG.range;
+    let bestDist = this.S.range;
     let bestHit = null;
     for (const a of actors) {
       if (!a.alive || a === player) continue;
@@ -255,7 +278,7 @@ export class Weapon {
         if (t > 0 && t < bestDist) { bestDist = t; bestHit = { actor: a, headshot, point: eye.clone().addScaledVector(dir, t) }; }
       }
     }
-    const wall = level.raycast(eye, dir, CONFIG.range);
+    const wall = level.raycast(eye, dir, this.S.range);
     if (wall && wall.dist < bestDist) { bestHit = { wall: true, point: wall.point, normal: wall.normal }; bestDist = wall.dist; }
 
     const muzzleWorld = this.muzzle.getWorldPosition(new THREE.Vector3());
@@ -266,12 +289,16 @@ export class Weapon {
       if (bestHit.wall) {
         this.fx.impact(bestHit.point, bestHit.normal);
       } else {
-        const dmg = bestHit.headshot ? CONFIG.headDamage : CONFIG.damage;
+        // falloff: full inside `near`, down to `floor` past `far`
+        const t = THREE.MathUtils.clamp((bestDist - this.S.near) / Math.max(1, this.S.far - this.S.near), 0, 1);
+        const fall = 1 - (1 - this.S.floor) * t;
+        const dmg = (bestHit.headshot ? this.S.headDamage : this.S.damage) * fall;
         const killed = bestHit.actor.damage(dmg, player.team, now, player);
         this.fx.blood(bestHit.point);
-        return { hit: true, killed, actor: bestHit.actor, headshot: bestHit.headshot, point: bestHit.point };
+        hitOut = { hit: true, killed, actor: bestHit.actor, headshot: bestHit.headshot, point: bestHit.point };
       }
     }
-    return { hit: false };
+    }
+    return hitOut || { hit: false };
   }
 }

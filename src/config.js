@@ -13,6 +13,11 @@ export const CONFIG = {
   maxHealth: 100,
   regenDelay: 5.0,
   regenRate: 14,
+  // weapon specs: the viewmodel and the hitscan both read from these
+  weapons: {
+    rifle:   { magSize: 24, reserve: 144, reloadTime: 1.55, fireRate: 9.5,  damage: 17, headDamage: 26, spreadHip: 0.022, spreadAds: 0.004, range: 160, pellets: 1, kick: 0.6, near: 45, far: 130, floor: 0.65, name: 'RIFLE' },
+    shotgun: { magSize: 6,  reserve: 30,  reloadTime: 2.35, fireRate: 1.25, damage: 11, headDamage: 15, spreadHip: 0.075, spreadAds: 0.055, range: 42,  pellets: 8, kick: 1.5, near: 4,  far: 14,  floor: 0.15, name: 'SHOTGUN' },
+  },
   magSize: 24,
   reloadTime: 1.55,
   fireRate: 9.5,             // shots per second

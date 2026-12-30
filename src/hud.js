@@ -11,6 +11,7 @@ export class HUD {
       usCount: $('#node-us-count'), themCount: $('#node-them-count'),
       hp: $('#hp-fill'), hpNum: $('#hp-num'), hpWrap: document.querySelector('.hp'),
       fuel: $('#fuel-fill'), ammo: $('#ammo-num'),
+      wname: $('#weapon-name'), reserve: $('#ammo-res'),
       cross: $('#crosshair'), hit: $('#hitmarker'), feed: $('#feed'), alert: $('#alert'),
       respawn: $('#respawn'),
       ab: {
@@ -49,6 +50,8 @@ export class HUD {
     e.hpWrap.classList.toggle('low', hp <= 35);
     e.fuel.style.width = (player.fuel / CONFIG.jetFuel * 100) + '%';
     e.ammo.textContent = weapon.reloading > 0 ? '··' : weapon.ammo;
+    if (e.wname) e.wname.textContent = weapon.S.name;
+    if (e.reserve) e.reserve.textContent = weapon.reserve;
 
     e.cross.classList.toggle('ads', player.adsAmt > 0.5);
     const cds = player.cd;

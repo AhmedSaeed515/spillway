@@ -161,6 +161,7 @@ function setupAfterLoad() {
       player.update(0.0001, level, match.actors, clock.elapsedTime, fx);
     },
     setInput(obj) { Object.assign(player.input, obj); },
+    swap: () => switchWeapon(),
     aimAtEnemy(i = 0) {
       const e = match.themTeam[i];
       if (!e) return;
@@ -169,6 +170,19 @@ function setupAfterLoad() {
       player.pitch = Math.asin(d.y / d.length());
     },
   };
+}
+
+// swap the weapon: viewmodel, held prop, HUD and the touch button all follow
+function switchWeapon() {
+  if (!weapon || !player) return;
+  const next = weapon.kind === 'rifle' ? 'shotgun' : 'rifle';
+  weapon.setKind(next);
+  if (player.character) player.character.setWeapon(next);
+  const btn = document.querySelector('#t-swap');
+  if (btn) btn.textContent = (next === 'rifle' ? 'SHOTGUN' : 'RIFLE');
+  const name = document.querySelector('#weapon-name');
+  if (name) name.textContent = weapon.S.name;
+  audio.reload();
 }
 
 function onResize() {
@@ -350,6 +364,7 @@ function loop() {
     if (player.input.brake && player.cd.brake > CONFIG.brakeCooldown - 0.06) audio.brake();
     if (player.input.line && player.line) audio.line();
     if (player.input.reload) weapon.startReload();
+    if (player.input.swap) switchWeapon();
 
     // fire
     if (player.input.fire && player.alive) {
