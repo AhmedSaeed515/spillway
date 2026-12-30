@@ -11,6 +11,7 @@ import { HUD } from './hud.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { loadBody } from './body.js';
+import { batchStatic } from './batch.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#c');
@@ -67,6 +68,7 @@ const steps = [
   ['carving the town', () => { texRef.level = new Level(scene, texRef.tex); }],
   ['hanging the lights', () => { scene.environment = null; }],
   ['arming the rifle', () => { texRef.fx = new Effects(scene, texRef.tex.glow); }],
+  ['batching the town', () => { texRef.batch = /nobatch/.test(location.search) ? { skipped: true } : batchStatic(scene); }],
   ['unpacking the pilot', async () => { await loadBody(); }],
   ['waking the crews', () => { texRef.player = new Player(scene, camera); texRef.weapon = new Weapon(camera, texRef.fx, viewScene, viewCam); }],
   ['compiling shaders', () => { renderer.compile(scene, camera); }],
@@ -151,7 +153,7 @@ function setupAfterLoad() {
       const avg = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
       return { n: frameTimes.length, avgMs: +avg.toFixed(2), medianMs: +s[s.length >> 1].toFixed(2), worstMs: +s[s.length - 1].toFixed(2), p95Ms: +s[Math.floor(s.length * 0.95)].toFixed(2) };
     },
-    stats: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, texs: renderer.info.memory.textures }),
+    stats: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, texs: renderer.info.memory.textures, batch: texRef.batch }),
     pose(opts = {}) {
       if (opts.pos) player.pos.set(opts.pos[0], opts.pos[1], opts.pos[2]);
       if (opts.yaw !== undefined) player.yaw = opts.yaw;
