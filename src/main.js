@@ -29,9 +29,14 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(PALETTE.fog, CONFIG.fogNear, CONFIG.fogFar);
 const camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.06, 900);
 scene.add(camera);
-const viewLight = new THREE.PointLight(0xffe6c4, 3.2, 3.2, 2);
-viewLight.position.set(0.3, 0.1, 0.2);
-camera.add(viewLight);
+
+// the viewmodel lives in its own scene so the gun never clips through a wall
+const viewScene = new THREE.Scene();
+const viewCam = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.01, 5);
+viewScene.add(new THREE.HemisphereLight(0xffe8cc, 0x50463c, 1.1));
+const viewSun = new THREE.DirectionalLight(0xffd7ae, 2.0);
+viewSun.position.set(-1, 1.4, 1.2);
+viewScene.add(viewSun);
 
 // ---- lights
 const hemi = new THREE.HemisphereLight(0xbcd6ea, 0x9a7050, 1.7);
@@ -61,7 +66,7 @@ const steps = [
   ['carving the town', () => { texRef.level = new Level(scene, texRef.tex); }],
   ['hanging the lights', () => { scene.environment = null; }],
   ['arming the rifle', () => { texRef.fx = new Effects(scene, texRef.tex.glow); }],
-  ['waking the crews', () => { texRef.player = new Player(scene, camera); texRef.weapon = new Weapon(camera, texRef.fx); }],
+  ['waking the crews', () => { texRef.player = new Player(scene, camera); texRef.weapon = new Weapon(camera, texRef.fx, viewScene, viewCam); }],
   ['compiling shaders', () => { renderer.compile(scene, camera); }],
 ];
 const texRef = {};
@@ -159,6 +164,24 @@ function onResize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  viewCam.aspect = camera.aspect;
+  viewCam.updateProjectionMatrix();
+}
+
+renderer.autoClear = false;
+function renderFrame() {
+  renderer.clear();
+  renderer.render(scene, camera);
+  if (weapon) {
+    weapon.group.visible = state === 'play' || state === 'end';
+    if (weapon.group.visible) {
+      viewCam.fov = camera.fov;
+      viewCam.aspect = camera.aspect;
+      viewCam.updateProjectionMatrix();
+      renderer.clearDepth();
+      renderer.render(viewScene, viewCam);
+    }
+  }
 }
 
 function enterMenu() {
@@ -242,7 +265,7 @@ function loop() {
   const dt = Math.min(0.05, raw);
   const t = clock.elapsedTime;
 
-  if (state === 'boot') { renderer.render(scene, camera); return; }
+  if (state === 'boot') { renderFrame(); return; }
 
   if (state === 'menu' || state === 'paused') {
     menuAngle += dt * 0.06;
@@ -253,7 +276,7 @@ function loop() {
     level && level.update(t, dt);
     fx && fx.update(dt);
     if (dust) dust.rotation.y = t * 0.006;
-    renderer.render(scene, camera);
+    renderFrame();
     return;
   }
 
@@ -313,7 +336,7 @@ function loop() {
     }
 
     if (dust) dust.rotation.y = t * 0.01;
-    renderer.render(scene, camera);
+    renderFrame();
   }
 
   // fps readout
