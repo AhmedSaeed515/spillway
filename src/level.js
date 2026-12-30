@@ -526,20 +526,20 @@ export class Level {
       const rot = -a;
       // four posts
       for (const [dx, dz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) {
-        stone.addBox(0.14, 2.3, 0.14, x + Math.cos(rot) * dx - Math.sin(rot) * dz, 1.15, z + Math.sin(rot) * dx + Math.cos(rot) * dz, 0x6a5540, rot, 1);
+        stone.addBox(0.14, 2.9, 0.14, x + Math.cos(rot) * dx - Math.sin(rot) * dz, 1.45, z + Math.sin(rot) * dx + Math.cos(rot) * dz, 0x6a5540, rot, 1);
       }
       // one canopy box with a striped texture, plus a valance strip at the front
       const canopy = i % 2 ? awnB : awnA;
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0));
-      const cm = new THREE.Matrix4().compose(new THREE.Vector3(x, 2.52, z), q, new THREE.Vector3(1, 1, 1));
+      const cm = new THREE.Matrix4().compose(new THREE.Vector3(x, 2.82, z), q, new THREE.Vector3(1, 1, 1));
       canopy.add(new THREE.BoxGeometry(3.2, 0.14, 2.7), cm, 0xffffff, 0.34);
       // gold ridge cap along the middle
-      stone.addBox(3.24, 0.08, 0.16, x, 2.62, z, 0xc9a24a, rot, 0.8);
+      stone.addBox(3.24, 0.08, 0.16, x, 2.92, z, 0xc9a24a, rot, 0.8);
       // valance hanging off the front edge
       const vOff = 1.32;
       canopy.add(new THREE.BoxGeometry(3.2, 0.32, 0.06),
         new THREE.Matrix4().compose(
-          new THREE.Vector3(x + Math.sin(rot) * vOff, 2.34, z + Math.cos(rot) * vOff), q, new THREE.Vector3(1, 1, 1)),
+          new THREE.Vector3(x + Math.sin(rot) * vOff, 2.62, z + Math.cos(rot) * vOff), q, new THREE.Vector3(1, 1, 1)),
         0xffffff, 0.34);
       // counter
       plaster.addBox(2.4, 0.9, 1.2, x, 0.45, z + Math.cos(rot) * 0.8, 0x7d6144, rot, 0.6);
@@ -579,20 +579,47 @@ export class Level {
     // ---- the wheel and the waterfalls on the dam face
     const wheel = new THREE.Group();
     const brassMat = new THREE.MeshStandardMaterial({ color: 0x8a6a34, roughness: 0.5, metalness: 0.35 });
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.45, 8, 32), brassMat);
-    wheel.add(rim);
-    const rim2 = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.22, 6, 32), brassMat);
-    rim2.position.z = 1.1; wheel.add(rim2);
+    const WR = 6.2;
+    // continuous rim: a band with depth plus a lip on each face
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(WR + 0.35, WR + 0.35, 1.5, 40, 1, true), brassMat);
+    band.rotation.x = Math.PI / 2; wheel.add(band);
+    for (const zz of [-0.78, 0.78]) {
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(WR + 0.35, 0.16, 6, 40), brassMat);
+      lip.position.z = zz; wheel.add(lip);
+    }
+    // inner rings so the rim reads as a wheel and not a hoop
+    for (const zz of [-0.7, 0.7]) {
+      const ir = new THREE.Mesh(new THREE.TorusGeometry(WR * 0.55, 0.1, 5, 32), brassMat);
+      ir.position.z = zz; wheel.add(ir);
+    }
+    // spokes: from the hub out to the rim
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.34, 11.6, 0.3), brassMat);
-      spoke.rotation.z = a; wheel.add(spoke);
-      const bucket = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 1.9), brassMat);
-      bucket.position.set(Math.cos(a) * 6.2, Math.sin(a) * 6.2, 0.5);
-      bucket.rotation.z = a; wheel.add(bucket);
+      const len = WR - 1.2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.3, len, 0.26), brassMat);
+      const rr = 1.2 + len / 2;
+      spoke.position.set(Math.cos(a) * rr, Math.sin(a) * rr, 0);
+      spoke.rotation.z = a - Math.PI / 2;
+      wheel.add(spoke);
+      // paddle at the rim, square to the band
+      const bucket = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, 1.9), brassMat);
+      bucket.position.set(Math.cos(a) * (WR + 0.1), Math.sin(a) * (WR + 0.1), 0.45);
+      bucket.rotation.z = a;
+      wheel.add(bucket);
     }
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.6, 12), brassMat);
+    // hub and axle through to the dam
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 3.4, 14), brassMat);
     hub.rotation.x = Math.PI / 2; wheel.add(hub);
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 6.5, 10),
+      new THREE.MeshStandardMaterial({ color: 0x5f5346, roughness: 0.7, metalness: 0.3 }));
+    axle.rotation.x = Math.PI / 2; axle.position.z = -2.6; wheel.add(axle);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.6, 6), brassMat);
+      bolt.rotation.x = Math.PI / 2;
+      bolt.position.set(Math.cos(a) * 1.0, Math.sin(a) * 1.0, 0);
+      wheel.add(bolt);
+    }
     wheel.position.set(-19, 8.5, damZ + 7.4);
     wheel.castShadow = true;
     this.scene.add(wheel);
@@ -879,15 +906,23 @@ export class Level {
     emitter.position.y = topY + 1.05;
     grp.add(emitter);
 
-    const beamMat = new THREE.MeshBasicMaterial({ color: PALETTE.node, transparent: true, opacity: 0.2,
+    const beamMat = new THREE.MeshBasicMaterial({ color: PALETTE.node, transparent: true, opacity: 0.1,
       toneMapped: false, side: THREE.DoubleSide, depthWrite: false });
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.5, 30, 18, 1, true), beamMat);
-    beam.position.y = topY + 15.5;
+    // a low haze that dies out by about 4 m, not a column to the sky
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 3.6, 2.2, 20, 1, true), beamMat);
+    beam.position.y = topY + 1.1;
     grp.add(beam);
-    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 30, 12, 1, true), beamMat.clone());
-    inner.material.opacity = 0.34;
-    inner.position.y = topY + 15.5;
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, 2.6, 16, 1, true), beamMat.clone());
+    inner.material.opacity = 0.06;
+    inner.position.y = topY + 3.0;
     grp.add(inner);
+    // soft glow pooled on the ground around the platform
+    const glowTex = this.tex.glow.clone(); glowTex.needsUpdate = true;
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(16, 16),
+      new THREE.MeshBasicMaterial({ map: glowTex, color: PALETTE.node, transparent: true, opacity: 0.3,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+    pool.rotation.x = -Math.PI / 2; pool.position.y = 0.12;
+    grp.add(pool);
 
     const ringMat = new THREE.MeshBasicMaterial({ color: PALETTE.node, toneMapped: false, transparent: true, opacity: 0.85 });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(R - 0.55, 0.08, 6, 72), ringMat);
@@ -898,7 +933,7 @@ export class Level {
     halo.position.y = topY + 2.9; halo.rotation.x = Math.PI / 2.6;
     grp.add(halo);
 
-    const light = new THREE.PointLight(PALETTE.node, 30, 40, 2);
+    const light = new THREE.PointLight(PALETTE.node, 16, 34, 2);
     light.position.set(0, topY + 2, 0);
     grp.add(light);
 
@@ -908,8 +943,8 @@ export class Level {
       emitter.rotation.y = t * 0.6;
       halo.rotation.z = t * 0.4;
       const pulse = 0.5 + Math.sin(t * 1.8) * 0.18;
-      beamMat.opacity = 0.14 + pulse * 0.1;
-      inner.material.opacity = 0.24 + pulse * 0.14;
+      beamMat.opacity = 0.07 + pulse * 0.06;
+      inner.material.opacity = 0.03 + pulse * 0.05;
       ringMat.opacity = 0.6 + pulse * 0.35;
     });
     this.nodeCenter = new THREE.Vector3(0, 0, 0);
