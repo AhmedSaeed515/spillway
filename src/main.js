@@ -1,0 +1,330 @@
+// Boot, staged loading, menu, and the loop.
+import * as THREE from '../vendor/three.module.min.js';
+import { CONFIG, PALETTE } from './config.js';
+import { makeTextures } from './textures.js';
+import { Level } from './level.js';
+import { Player } from './player.js';
+import { Weapon } from './weapon.js';
+import { Effects } from './effects.js';
+import { Match } from './match.js';
+import { HUD } from './hud.js';
+import { Input } from './input.js';
+import { Audio } from './audio.js';
+
+const $ = (s) => document.querySelector(s);
+const canvas = $('#c');
+const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+const quality = { shadows: !isMobile, pixelRatio: Math.min(devicePixelRatio || 1, isMobile ? 2 : 2), scale: 1 };
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance', alpha: false });
+renderer.setPixelRatio(quality.pixelRatio);
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
+renderer.shadowMap.enabled = quality.shadows;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(PALETTE.fog, CONFIG.fogNear, CONFIG.fogFar);
+const camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.06, 900);
+scene.add(camera);
+const viewLight = new THREE.PointLight(0xffe6c4, 3.2, 3.2, 2);
+viewLight.position.set(0.3, 0.1, 0.2);
+camera.add(viewLight);
+
+// ---- lights
+const hemi = new THREE.HemisphereLight(0xbcd6ea, 0x8a6242, 1.35);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffd8ae, 3.1);
+sun.position.set(-58, 62, -46);
+sun.castShadow = quality.shadows;
+if (quality.shadows) {
+  sun.shadow.mapSize.set(1024, 1024);
+  const d = 70;
+  sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
+  sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 200;
+  sun.shadow.bias = -0.0012;
+}
+scene.add(sun);
+scene.add(sun.target);
+const fill = new THREE.DirectionalLight(0x6f96b8, 0.8);
+fill.position.set(40, 24, 50);
+scene.add(fill);
+
+// ---- boot / staged load
+const boot = { fill: $('#bar-fill'), pct: $('#boot-pct'), step: $('#boot-step') };
+const steps = [
+  ['opening the gate', () => { texRef.tex = makeTextures(); }],
+  ['carving the town', () => { texRef.level = new Level(scene, texRef.tex); }],
+  ['hanging the lights', () => { scene.environment = null; }],
+  ['arming the rifle', () => { texRef.fx = new Effects(scene, texRef.tex.glow); }],
+  ['waking the crews', () => { texRef.player = new Player(scene, camera); texRef.weapon = new Weapon(camera, texRef.fx); }],
+  ['compiling shaders', () => { renderer.compile(scene, camera); }],
+];
+const texRef = {};
+
+async function load() {
+  for (let i = 0; i < steps.length; i++) {
+    const [label, fn] = steps[i];
+    boot.step.textContent = label + '…';
+    const pct0 = Math.round((i / steps.length) * 100);
+    boot.fill.style.width = pct0 + '%';
+    boot.pct.textContent = pct0 + '%';
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 90)));
+    fn();
+    await new Promise(r => requestAnimationFrame(r));
+    const pct = Math.round(((i + 1) / steps.length) * 100);
+    boot.fill.style.width = pct + '%';
+    boot.pct.textContent = pct + '%';
+  }
+  boot.step.textContent = 'ready';
+  boot.fill.style.width = '100%';
+  boot.pct.textContent = '100%';
+  await new Promise(r => setTimeout(r, 260));
+  $('#boot').classList.add('hidden');
+}
+
+// ---- world objects
+let level, fx, player, weapon, match, hud, input, audio;
+let state = 'boot';   // boot | menu | play | end | paused
+let menuAngle = 0;
+let paused = false;
+
+function setupAfterLoad() {
+  level = texRef.level;
+  fx = texRef.fx;
+  player = texRef.player;
+  weapon = texRef.weapon;
+  hud = new HUD();
+  input = new Input();
+  input.attach(canvas, document);
+  audio = new Audio();
+  match = new Match(scene, level, player, fx);
+
+  document.querySelectorAll('[data-name]').forEach(el => { el.textContent = CONFIG.name; });
+  document.title = CONFIG.name + ' — 3v3 node arena';
+  $('#menu-hint').textContent = input.isTouch
+    ? 'left stick move · drag to look · FIRE / JETS / LINE buttons'
+    : 'WASD move · mouse look · SPACE jets · E mag-line · SHIFT brake · C slide · F kick';
+
+  $('#btn-play').addEventListener('click', () => startMatch());
+  $('#btn-again').addEventListener('click', () => { hud.hideEnd(); startMatch(); });
+  $('#btn-menu').addEventListener('click', () => { hud.hideEnd(); enterMenu(); });
+  $('#btn-help').addEventListener('click', () => { $('#help').classList.remove('hidden'); });
+  $('#btn-help-close').addEventListener('click', () => { $('#help').classList.add('hidden'); });
+  $('#btn-quality').addEventListener('click', (e) => {
+    quality.shadows = !quality.shadows;
+    renderer.shadowMap.enabled = quality.shadows;
+    sun.castShadow = quality.shadows;
+    scene.traverse(o => { if (o.isMesh && o.material) o.material.needsUpdate = true; });
+    e.target.textContent = 'QUALITY: ' + (quality.shadows ? 'HIGH' : 'FAST');
+  });
+  $('#keys-desktop').classList.toggle('hidden', input.isTouch);
+  $('#keys-touch').classList.toggle('hidden', !input.isTouch);
+
+  input.onPause = () => { if (state === 'play') pauseGame(); };
+  addEventListener('resize', onResize);
+  addEventListener('orientationchange', () => setTimeout(onResize, 180));
+
+  // debug hooks for automated frames
+  window.__game = {
+    start: () => startMatch(),
+    state: () => state,
+    player, weapon, match, camera, scene, level,
+    pose(opts = {}) {
+      if (opts.pos) player.pos.set(opts.pos[0], opts.pos[1], opts.pos[2]);
+      if (opts.yaw !== undefined) player.yaw = opts.yaw;
+      if (opts.pitch !== undefined) player.pitch = opts.pitch;
+      if (opts.vel) player.vel.set(opts.vel[0], opts.vel[1], opts.vel[2]);
+      if (opts.fuel !== undefined) player.fuel = opts.fuel;
+      player.update(0.0001, level, match.actors, clock.elapsedTime, fx);
+    },
+    setInput(obj) { Object.assign(player.input, obj); },
+    aimAtEnemy(i = 0) {
+      const e = match.themTeam[i];
+      if (!e) return;
+      const d = e.chestPos().sub(player.eyePos());
+      player.yaw = Math.atan2(-d.x, -d.z);
+      player.pitch = Math.asin(d.y / d.length());
+    },
+  };
+}
+
+function onResize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+
+function enterMenu() {
+  state = 'menu';
+  hud && hud.hide();
+  hud && hud.hideEnd();
+  $('#touch').classList.add('hidden');
+  $('#menu').classList.remove('hidden');
+  if (input) input.enabled = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (audio) audio.setJet(false);
+}
+
+function pauseGame() {
+  if (state !== 'play') return;
+  paused = true;
+  state = 'paused';
+  $('#menu').classList.remove('hidden');
+  $('#touch').classList.add('hidden');
+  $('#btn-play').textContent = 'RESUME';
+  input.enabled = false;
+  audio.setJet(false);
+}
+
+function startMatch() {
+  if (!hud) setupAfterLoad();
+  audio.start(); audio.resume();
+  if (state === 'paused') {
+    state = 'play'; paused = false;
+    $('#menu').classList.add('hidden');
+    $('#touch').classList.toggle('hidden', !input.isTouch);
+    hud.show();
+    input.enabled = true;
+    if (!input.isTouch) canvas.requestPointerLock?.();
+    return;
+  }
+  match.reset();
+  hud.hideEnd();
+  hud.show();
+  $('#menu').classList.add('hidden');
+  $('#help').classList.add('hidden');
+  $('#touch').classList.toggle('hidden', !input.isTouch);
+  $('#btn-play').textContent = 'DEPLOY';
+  input.enabled = true;
+  state = 'play';
+  if (!input.isTouch) canvas.requestPointerLock?.();
+  hud.alert('HOLD NODE 09', 2.4);
+  audio.capture();
+}
+
+// ---- dust motes for air
+let dust;
+function buildDust() {
+  const n = 260;
+  const g = new THREE.BufferGeometry();
+  const p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    p[i * 3] = (Math.random() - 0.5) * 120;
+    p[i * 3 + 1] = Math.random() * 26;
+    p[i * 3 + 2] = (Math.random() - 0.5) * 120;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  dust = new THREE.Points(g, new THREE.PointsMaterial({
+    map: texRef.tex ? texRef.tex.glow : null, color: 0xffd9a8, size: 0.16, transparent: true,
+    opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
+  }));
+  dust.frustumCulled = false;
+  scene.add(dust);
+}
+
+// ---- loop
+const clock = new THREE.Clock();
+let acc = 0;
+let lastHp = 100;
+let frames = 0, fpsT = 0, fps = 60;
+let endDelay = 0;
+
+function loop() {
+  requestAnimationFrame(loop);
+  const raw = clock.getDelta();
+  const dt = Math.min(0.05, raw);
+  const t = clock.elapsedTime;
+
+  if (state === 'boot') { renderer.render(scene, camera); return; }
+
+  if (state === 'menu' || state === 'paused') {
+    menuAngle += dt * 0.06;
+    const r = 54;
+    camera.position.set(Math.cos(menuAngle) * r, 25 + Math.sin(menuAngle * 0.7) * 3, Math.sin(menuAngle) * r);
+    camera.lookAt(0, 7, 0);
+    camera.fov = 62; camera.updateProjectionMatrix();
+    level && level.update(t, dt);
+    fx && fx.update(dt);
+    if (dust) dust.rotation.y = t * 0.006;
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (state === 'play' || state === 'end') {
+    // input -> player
+    input.apply(player);
+    player.look(player.input.lookX, player.input.lookY, input.sens);
+    // one-shot abilities
+    if (player.input.line) player.tryLine(level, match.actors, t);
+    if (player.input.kick) {
+      const hit = player.doKick(match.actors, t);
+      if (hit) { audio.kick(); hud.hit(!hit.alive, false); }
+      else audio.kick();
+    }
+    if (player.input.burst) { player.doBurst(match.actors, t, fx); audio.burst(); }
+    if (player.input.brake && player.cd.brake > CONFIG.brakeCooldown - 0.06) audio.brake();
+    if (player.input.line && player.line) audio.line();
+    if (player.input.reload) weapon.startReload();
+
+    // fire
+    if (player.input.fire && player.alive) {
+      const r = weapon.fire(player, match.actors, level, t);
+      if (r) {
+        audio.shot();
+        if (r.hit) { hud.hit(r.killed, r.headshot); r.killed ? audio.kill() : audio.hit();
+          if (r.killed) match.pushFeed('us', 'you eliminated ' + r.actor.name); }
+      }
+    }
+
+    player.update(dt, level, match.actors, t, fx);
+    for (const b of match.bots) b.update(dt, level, match.actors, t, fx, match);
+    match.update(dt, t);
+    weapon.update(dt, player);
+    fx.update(dt);
+    level.update(t, dt);
+    audio.setJet(player.input.jets && player.fuel > 1 && player.alive, 0.8);
+
+    // damage feedback
+    if (player.health < lastHp - 0.4) { audio.hurt(); player.hitFlash = 1; }
+    lastHp = player.health;
+
+    hud.update(match, player, weapon, dt);
+
+    if (match.over && state === 'play') {
+      state = 'end';
+      endDelay = 1.1;
+      if (input.isTouch) $('#touch').classList.add('hidden');
+      document.exitPointerLock?.();
+      audio.setJet(false);
+    }
+    if (state === 'end') {
+      endDelay -= dt;
+      if (endDelay <= 0 && $('#end').classList.contains('hidden')) {
+        hud.end(match.winner === 'us', match);
+        input.enabled = false;
+      }
+    }
+
+    if (dust) dust.rotation.y = t * 0.01;
+    renderer.render(scene, camera);
+  }
+
+  // fps readout
+  frames++; fpsT += raw;
+  if (fpsT > 0.5) {
+    fps = Math.round(frames / fpsT); frames = 0; fpsT = 0;
+    const el = $('#menu-fps'); if (el) el.textContent = fps + ' FPS';
+  }
+}
+
+// ---- go
+load().then(() => {
+  setupAfterLoad();
+  buildDust();
+  enterMenu();
+  loop();
+});

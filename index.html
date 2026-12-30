@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#0b1016" />
+<meta name="description" content="A first-person 3v3 arena shooter you play in the browser. Hold the node." />
+<title>SPILLWAY — 3v3 node arena</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+
+  <!-- boot / progress -->
+  <div id="boot">
+    <div class="boot-inner">
+      <div class="brand">
+        <span class="brand-name" data-name>SPILLWAY</span>
+        <span class="brand-sub">3 v 3 · hold the node</span>
+      </div>
+      <div class="bar"><i id="bar-fill"></i></div>
+      <div class="boot-row"><span id="boot-pct">0%</span><span id="boot-step">opening the gate…</span></div>
+    </div>
+  </div>
+
+  <!-- main menu -->
+  <div id="menu" class="screen hidden">
+    <div class="menu-top">
+      <div class="brand">
+        <span class="brand-name" data-name>SPILLWAY</span>
+        <span class="brand-sub">3 v 3 · hold the node</span>
+      </div>
+    </div>
+    <div class="menu-bottom">
+      <button id="btn-play" class="cta">DEPLOY</button>
+      <div class="menu-meta">
+        <span id="menu-fps">—</span>
+        <button id="btn-quality" class="ghost">QUALITY: AUTO</button>
+        <button id="btn-help" class="ghost">CONTROLS</button>
+      </div>
+      <p class="menu-hint" id="menu-hint">WASD move · mouse look · SPACE jets · E mag-line · SHIFT brake · C slide · F kick</p>
+    </div>
+  </div>
+
+  <!-- controls sheet -->
+  <div id="help" class="screen hidden">
+    <div class="sheet">
+      <h2>CONTROLS</h2>
+      <div class="keys" id="keys-desktop">
+        <div><b>WASD</b><span>move</span></div>
+        <div><b>MOUSE</b><span>look</span></div>
+        <div><b>LEFT CLICK</b><span>fire</span></div>
+        <div><b>RIGHT CLICK</b><span>aim</span></div>
+        <div><b>SPACE</b><span>wing jets — hold to climb</span></div>
+        <div><b>E</b><span>mag-line — hook walls &amp; enemies</span></div>
+        <div><b>SHIFT</b><span>vector brake — stop dead, dash off</span></div>
+        <div><b>C</b><span>slide</span></div>
+        <div><b>F</b><span>kick</span></div>
+        <div><b>X</b><span>spillway burst</span></div>
+        <div><b>R</b><span>reload</span></div>
+      </div>
+      <div class="keys hidden" id="keys-touch">
+        <div><b>LEFT STICK</b><span>move</span></div>
+        <div><b>RIGHT DRAG</b><span>look</span></div>
+        <div><b>FIRE</b><span>shoot</span></div>
+        <div><b>JETS</b><span>hold to fly</span></div>
+        <div><b>LINE</b><span>hook &amp; swing</span></div>
+        <div><b>BRAKE</b><span>stop dead, dash</span></div>
+        <div><b>SLIDE / KICK / BURST</b><span>the small row</span></div>
+      </div>
+      <button class="cta small" id="btn-help-close">BACK</button>
+    </div>
+  </div>
+
+  <!-- in-game HUD -->
+  <div id="hud" class="hidden">
+    <div class="top">
+      <div class="score team-us"><span class="tag">YOUR CREW</span><span class="num" id="hud-us">0</span></div>
+      <div class="node-meter">
+        <div class="node-label"><span id="node-state">NODE 09</span><span id="node-pct">0%</span></div>
+        <div class="node-bar"><i id="node-fill-us"></i><i id="node-fill-them"></i></div>
+        <div class="node-owners"><span id="node-us-count">0</span><span class="dot">◆</span><span id="node-them-count">0</span></div>
+      </div>
+      <div class="score team-them"><span class="tag">THEY HOLD</span><span class="num" id="hud-them">0</span></div>
+    </div>
+
+    <div class="crosshair" id="crosshair">
+      <i class="ch ch-t"></i><i class="ch ch-b"></i><i class="ch ch-l"></i><i class="ch ch-r"></i><i class="ch-dot"></i>
+      <div class="hitmarker" id="hitmarker">✕</div>
+    </div>
+
+    <div class="bottom-left">
+      <div class="hp"><i id="hp-fill"></i><span id="hp-num">100</span></div>
+      <div class="fuel"><i id="fuel-fill"></i><span class="lbl">JETS</span></div>
+    </div>
+
+    <div class="bottom-right">
+      <div class="ammo"><span id="ammo-num">24</span><span class="slash">/</span><span id="ammo-max">24</span></div>
+      <div class="ability-row">
+        <div class="ab" id="ab-line"><span>LINE</span><i class="cd"></i></div>
+        <div class="ab" id="ab-brake"><span>BRAKE</span><i class="cd"></i></div>
+        <div class="ab" id="ab-slide"><span>SLIDE</span><i class="cd"></i></div>
+        <div class="ab" id="ab-kick"><span>KICK</span><i class="cd"></i></div>
+        <div class="ab" id="ab-burst"><span>BURST</span><i class="cd"></i></div>
+      </div>
+    </div>
+
+    <div class="feed" id="feed"></div>
+    <div class="alert" id="alert"></div>
+    <div class="respawn" id="respawn"></div>
+  </div>
+
+  <!-- touch controls -->
+  <div id="touch" class="hidden">
+    <div class="stick-zone" id="stick-zone"><div class="stick" id="stick"><i></i></div></div>
+    <div class="look-zone" id="look-zone"></div>
+    <div class="btn-cluster">
+      <button class="tbtn fire" id="t-fire">FIRE</button>
+      <button class="tbtn jets" id="t-jets">JETS</button>
+      <button class="tbtn line" id="t-line">LINE</button>
+      <button class="tbtn brake" id="t-brake">BRAKE</button>
+      <div class="small-row">
+        <button class="tbtn sm" id="t-slide">SLIDE</button>
+        <button class="tbtn sm" id="t-kick">KICK</button>
+        <button class="tbtn sm" id="t-burst">BURST</button>
+        <button class="tbtn sm" id="t-reload">RELOAD</button>
+        <button class="tbtn sm" id="t-aim">AIM</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- end screen -->
+  <div id="end" class="screen hidden">
+    <div class="end-inner">
+      <h1 id="end-title">NODE SECURED</h1>
+      <p id="end-sub">your crew held Node 09</p>
+      <div class="end-stats" id="end-stats"></div>
+      <button id="btn-again" class="cta">AGAIN</button>
+      <button id="btn-menu" class="ghost">MENU</button>
+    </div>
+  </div>
+
+  <div id="rotate" class="hidden"><span>Rotate to landscape for the full field of view</span><button id="btn-rotate-ok" class="ghost">STAY PORTRAIT</button></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
