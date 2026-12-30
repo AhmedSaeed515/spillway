@@ -127,7 +127,7 @@ export class Character {
       const opts = kind === 'rifle'
         ? { scale: 0.475, ry: -Math.PI / 2, pos: [0.0, -0.03, 0.02] }
         : { scale: 0.46, ry: -Math.PI / 2, pos: [0.0, -0.03, 0.06], color: 0x6d757c, roughness: 0.55, metalness: 0.35 };
-      weaponProp('assets/' + kind + '.glb', opts).then((m) => {
+      weaponProp('assets/' + kind + (/fullmesh/.test(location.search) ? '' : '_lod') + '.glb', opts).then((m) => {
         m.material = m.material.clone();     // own material, so the near-camera fade can touch it
         m.visible = kind === this.weaponKind;
         this.weaponProps[kind] = m;
