@@ -642,7 +642,13 @@ export class Level {
       // three layers: body, sheen, streaks. different scroll speeds give it depth
       const layer = (w, zOff, opacity, speed, rep, color, additive, height = 24.2, yc = 12.3) => {
         const tex = this.tex.fall.clone();
-        tex.repeat.set(rep[0], rep[1]); tex.needsUpdate = true;
+        tex.repeat.set(rep[0], rep[1]);
+        // mirrored wrap: the tile's top and bottom rows are the same row, so the
+        // scrolling seam can never show as a hard line across the fall
+        tex.wrapT = THREE.MirroredRepeatWrapping;
+        // no mipmaps: minified across the wrap seam they produced a hard line
+        tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+        tex.needsUpdate = true;
         const mat = new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity,
           blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide });
         const m = new THREE.Mesh(new THREE.PlaneGeometry(w, height), mat);
@@ -651,21 +657,24 @@ export class Level {
         sheets.push({ tex, speed });
         return m;
       };
-      layer(5.8, 0.00, 0.78, 0.42, [1.2, 2.0], 0xa9c8d2, false);
-      layer(5.2, 0.16, 0.34, 0.78, [1.6, 3.0], 0xd7e8ee, true);
-      layer(4.4, 0.30, 0.28, 1.25, [2.2, 4.4], 0xeaf6fa, true);
+      // the body is opaque: the dam's mortar courses were reading straight through
+      // the translucent sheet as a hard dark line across both falls
+      // every sheet runs below the waterline so no sheet edge sits in mid air
+      layer(5.8, 0.00, 1.0, 0.42, [1.2, 1.0], 0xa9c8d2, false, 26.2, 11.4);
+      layer(5.2, 0.16, 0.30, 0.78, [1.6, 1.0], 0xd7e8ee, true, 27.0, 11.8);
+      layer(4.2, 0.30, 0.24, 1.25, [2.2, 1.0], 0xeaf6fa, true, 27.5, 12.1);
 
       // aerated white band where it hits the channel
-      const aer = this.tex.fall.clone(); aer.repeat.set(2.4, 3.4); aer.needsUpdate = true;
+      const aer = this.tex.fall.clone(); aer.repeat.set(2.4, 3.4); aer.wrapT = THREE.MirroredRepeatWrapping; aer.needsUpdate = true;
       const aerMat = new THREE.MeshBasicMaterial({ map: aer, color: 0xeaf7fb, transparent: true,
         opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-      const aerM = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 3.2), aerMat);
-      aerM.position.set(fx, 1.7, damZ + 6.5);
+      const aerM = new THREE.Mesh(new THREE.PlaneGeometry(6.9, 4.8), aerMat);
+      aerM.position.set(fx, 2.3, damZ + 6.5);
       this.scene.add(aerM);
       sheets.push({ tex: aer, speed: 1.9 });
 
       // foam on the water surface
-      const foamTex = this.tex.fall.clone(); foamTex.repeat.set(2, 2); foamTex.needsUpdate = true;
+      const foamTex = this.tex.fall.clone(); foamTex.repeat.set(2, 2); foamTex.wrapT = THREE.MirroredRepeatWrapping; foamTex.needsUpdate = true;
       const foam = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 5.0),
         new THREE.MeshBasicMaterial({ map: foamTex, color: 0xe6f4f8, transparent: true, opacity: 0.34,
           blending: THREE.AdditiveBlending, depthWrite: false }));

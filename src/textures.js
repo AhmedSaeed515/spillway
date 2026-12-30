@@ -185,16 +185,33 @@ export function makeTextures(onStep) {
     const c = cv(S), x = c.getContext('2d');
     x.fillStyle = '#7fa8b3'; x.fillRect(0, 0, S, S);
     const r = rnd(311);
+    // streaks are drawn three times (offset by one tile) so the texture tiles
+    // seamlessly top to bottom: a wrap seam showed up as a hard line across the falls
     for (let i = 0; i < 220; i++) {
       const sx = r() * S, sy = r() * S, len = 20 + r() * 90, w = 0.7 + r() * 2.6;
-      const g = x.createLinearGradient(sx, sy, sx, sy + len);
-      g.addColorStop(0, 'rgba(255,255,255,0)');
-      g.addColorStop(0.35, 'rgba(240,252,255,' + (0.28 + r() * 0.42) + ')');
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      x.fillStyle = g;
-      x.fillRect(sx, sy, w, len);
+      const alpha = 0.28 + r() * 0.42;
+      for (const dy of [-S, 0, S]) {
+        const y0 = sy + dy;
+        if (y0 + len < 0 || y0 > S) continue;
+        const g = x.createLinearGradient(sx, y0, sx, y0 + len);
+        g.addColorStop(0, 'rgba(255,255,255,0)');
+        g.addColorStop(0.35, 'rgba(240,252,255,' + alpha + ')');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g;
+        x.fillRect(sx, y0, w, len);
+      }
     }
-    blotches(x, S, 10, 'rgba(210,245,255,ALPHA)', 0.16, 77, 20, 70);
+    // soft patches, drawn wrapped so the tile has no visible edge
+    for (let i = 0; i < 10; i++) {
+      const px = r() * S, py = r() * S, rad = 20 + r() * 70;
+      for (const dy of [-S, 0, S]) {
+        const g = x.createRadialGradient(px, py + dy, 0, px, py + dy, rad);
+        g.addColorStop(0, 'rgba(214,246,255,0.16)');
+        g.addColorStop(1, 'rgba(214,246,255,0)');
+        x.fillStyle = g;
+        x.beginPath(); x.arc(px, py + dy, rad, 0, Math.PI * 2); x.fill();
+      }
+    }
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
     t.colorSpace = THREE.SRGBColorSpace;
