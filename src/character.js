@@ -4,19 +4,24 @@ import * as THREE from '../vendor/three.module.min.js';
 import { getBodyGeo } from './body.js';
 import { buildSkeleton, Poser, JOINTS } from './rig.js';
 
-// plume: a cone with its mouth at the origin, fading to nothing along its length
-function plumeGeometry(len, rad) {
-  const g = new THREE.ConeGeometry(rad, len, 10, 1, true);
-  g.translate(0, -len / 2, 0);
-  const pos = g.attributes.position;
-  const col = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const t = Math.min(1, Math.max(0, -pos.getY(i) / len));
-    const v = Math.pow(1 - t, 1.6);
-    col[i * 3] = v; col[i * 3 + 1] = v; col[i * 3 + 2] = v;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
+// a soft radial flame sprite: bright core falling to nothing at the edge
+let FLAME_TEX = null;
+function flameTexture() {
+  if (FLAME_TEX) return FLAME_TEX;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.22, 'rgba(255,255,255,.88)');
+  g.addColorStop(0.5, 'rgba(255,255,255,.34)');
+  g.addColorStop(0.78, 'rgba(255,255,255,.09)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 64, 64);
+  FLAME_TEX = new THREE.CanvasTexture(c);
+  FLAME_TEX.colorSpace = THREE.SRGBColorSpace;
+  return FLAME_TEX;
 }
 
 export const TEAMS = {
@@ -76,32 +81,35 @@ export class Character {
     this.flames = [];
     this.nozzles = [];
     this.thrusters = [];
-    const jetMat = new THREE.MeshBasicMaterial({ color: c.jet, vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-    const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x39434b, roughness: 0.5, metalness: 0.55 });
-    this.jetMat = jetMat;
+    const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x6a747e, roughness: 0.6, metalness: 0.12, emissive: 0x141a20, emissiveIntensity: 0.4 });
     for (const s of [-1, 1]) {
       const boneName = s < 0 ? 'wingRootL' : 'wingRootR';
       const j = JOINTS[boneName];
-      // an invisible anchor on the wing root bone: it carries the emitter point
-      // through the wing's sweep, but not the plume's direction
+      // invisible anchor on the wing root bone: carries the emitter point only
       const anchor = new THREE.Group();
-      anchor.position.set(s * 0.26 - j[0], 1.30 - j[1], -0.36 - j[2]);
+      anchor.position.set(s * 0.24 - j[0], 1.27 - j[1], -0.33 - j[2]);
       this.bones[boneName].add(anchor);
       this.thrusters.push(anchor);
 
-      // nozzle and plume live in body space so the plume always trails
-      // down and back, whatever the wing bone is doing
-      const n = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.05, 0.1, 8), nozzleMat);
-      n.position.set(s * 0.26, 1.30, -0.36);
+      // a small dark nozzle tucked into the wing root
+      const n = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.07, 8), nozzleMat);
+      n.position.set(s * 0.24, 1.27, -0.33);
       this.root.add(n);
       this.nozzles.push(n);
 
-      const plume = new THREE.Group();
-      plume.position.set(s * 0.26, 1.30, -0.36);
-      plume.add(new THREE.Mesh(plumeGeometry(0.7, 0.095), jetMat));
-      plume.visible = false;
-      this.root.add(plume);
-      this.flames.push(plume);
+      // two billboard layers: a bright core and a wider halo
+      const sprite = (size, opacity) => {
+        const m = new THREE.SpriteMaterial({
+          map: flameTexture(), color: c.jet, opacity,
+          blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false,
+        });
+        const sp = new THREE.Sprite(m);
+        sp.scale.set(size, size, 1);
+        sp.visible = false;
+        this.root.add(sp);
+        return sp;
+      };
+      this.flames.push({ core: sprite(0.34, 0.95), halo: sprite(0.78, 0.5) });
     }
 
     // visor glow over the face
@@ -151,24 +159,22 @@ export class Character {
 
     // jets
     const on = this.jetAmt > 0.06;
-    this.jetMat.opacity = 0.45 + this.jetAmt * 0.5;
-    if (!this._wp) { this._wp = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._qd = new THREE.Quaternion(); this._d = new THREE.Vector3(); this._neg = new THREE.Vector3(0, -1, 0); }
-    this.root.getWorldQuaternion(this._q);
-    // world direction: down and back in player space, never derived from a bone
-    this._d.set(0, -1, -0.45).normalize().applyQuaternion(this._q);
-    this._qd.setFromUnitVectors(this._neg, this._d);
+    if (!this._wp) this._wp = new THREE.Vector3();
     for (let i = 0; i < this.flames.length; i++) {
+      const f = this.flames[i];
       const w = this.thrusters[i].getWorldPosition(this._wp);
       const local = this.root.worldToLocal(w.clone());
-      this.flames[i].position.copy(local);
       this.nozzles[i].position.copy(local);
-      this.flames[i].quaternion.copy(this._q).invert().multiply(this._qd);
-    }
-    for (const f of this.flames) {
-      f.visible = on;
+      const fl = 0.85 + Math.random() * 0.3;
+      const k = this.jetAmt;
+      f.core.position.copy(local);
+      f.halo.position.copy(local);
+      f.core.visible = f.halo.visible = on;
       if (on) {
-        const k = this.jetAmt * (0.75 + Math.random() * 0.45);
-        f.scale.set(0.85 + Math.random() * 0.25, k * 1.25, 0.85 + Math.random() * 0.25);
+        f.core.scale.set(0.3 * k * fl, 0.42 * k * fl, 1);
+        f.halo.scale.set(0.68 * k * (0.9 + Math.random() * 0.25), 0.8 * k * (0.9 + Math.random() * 0.25), 1);
+        f.core.material.opacity = 0.75 + Math.random() * 0.25;
+        f.halo.material.opacity = 0.32 + Math.random() * 0.16;
       }
     }
     this.visor.material.opacity = 0.55 + Math.sin(this.t * 2.3) * 0.12 + this.jetAmt * 0.2;
