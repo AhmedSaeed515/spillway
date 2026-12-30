@@ -1,6 +1,11 @@
 // HUD wiring: read state, write DOM. No layout work here.
 import { CONFIG } from './config.js';
 
+// how strong the red pulse on a hit is, 0 to 1. this is a feel value: it is the one
+// number to change if a hit does not read on a phone. it decays to nothing in about
+// 0.2 s and is capped together with the standing low-health weight (see update).
+const FLASH_PEAK = 0.40;
+
 export class HUD {
   constructor() {
     const $ = (s) => document.querySelector(s);
@@ -19,9 +24,59 @@ export class HUD {
         kick: $('#ab-kick'), burst: $('#ab-burst'),
       },
       end: $('#end'), endTitle: $('#end-title'), endSub: $('#end-sub'), endStats: $('#end-stats'),
+      vig: $('#vignette'), map: $('#minimap'),
     };
     this.lastFeed = 0;
     this.alertTimer = 0;
+    this.mapT = 0;
+    this.lastHp = null;
+    this.dmgFlash = 0;
+  }
+
+  // radar: the player sits at the centre, north is up, range is 46 m. Bots are dots
+  // in team colour, the node is a ring, the player is an arrow. Redrawn at about
+  // 12 Hz, which is smooth enough for a radar and cheap on a phone.
+  drawMap(match, player, dt) {
+    const c = this.el.map;
+    if (!c) return;
+    this.mapT += dt;
+    if (this.mapT < 0.08) return;
+    this.mapT = 0;
+    const x = c.getContext('2d');
+    const S = c.width, R = S / 2, RANGE = 46;
+    x.clearRect(0, 0, S, S);
+    x.save();
+    x.beginPath(); x.arc(R, R, R - 2, 0, Math.PI * 2); x.clip();
+    x.strokeStyle = 'rgba(255,226,186,.30)'; x.lineWidth = 2.5;
+    for (const f of [0.46, 0.8]) {
+      x.beginPath(); x.arc(R, R, R * f, 0, Math.PI * 2); x.stroke();
+    }
+    const px = player.pos.x, pz = player.pos.z;
+    const sx = (wx) => R + (wx - px) / RANGE * R;
+    const sz = (wz) => R + (wz - pz) / RANGE * R;
+    // the node
+    const nx = sx(0), nz = sz(0);
+    if (Math.hypot(nx - R, nz - R) < R + 10) {
+      x.strokeStyle = match.owner === 'us' ? 'rgba(63,240,216,.9)'
+        : match.owner === 'them' ? 'rgba(255,90,60,.9)' : 'rgba(255,214,160,.75)';
+      x.lineWidth = 4;
+      x.beginPath(); x.arc(nx, nz, 5.6 / RANGE * R, 0, Math.PI * 2); x.stroke();
+    }
+    for (const b of match.bots) {
+      if (!b.alive) continue;
+      const bx = sx(b.pos.x), bz = sz(b.pos.z);
+      if (Math.hypot(bx - R, bz - R) > R - 7) continue;
+      x.fillStyle = b.team === 'us' ? '#3ff0d8' : '#ff5a3c';
+      x.beginPath(); x.arc(bx, bz, 8.5, 0, Math.PI * 2); x.fill();
+    }
+    x.restore();
+    // the player, always dead centre, pointing where he is looking
+    x.save();
+    x.translate(R, R); x.rotate(-player.yaw);
+    x.fillStyle = '#fff6e2';
+    x.beginPath(); x.moveTo(0, -16); x.lineTo(11, 13); x.lineTo(0, 6); x.lineTo(-11, 13);
+    x.closePath(); x.fill();
+    x.restore();
   }
 
   show() { this.el.hud.classList.remove('hidden'); }
@@ -55,6 +110,22 @@ export class HUD {
     e.ammo.textContent = weapon.reloading > 0 ? '··' : weapon.ammo;
     if (e.wname) e.wname.textContent = weapon.S.name;
     if (e.reserve) e.reserve.textContent = weapon.reserve;
+
+    // damage vignette: permanent weight as health falls, plus a flash on a hit
+    const hurt = 1 - hp / 100;
+    if (this.lastHp !== null && hp < this.lastHp) {
+      // a burst of fire must not strobe the screen: cap the flash low and let the
+      // decay do the work. gone in about 0.2 s.
+      this.dmgFlash = Math.min(FLASH_PEAK, this.dmgFlash + (this.lastHp - hp) / 60);
+    }
+    this.lastHp = hp;
+    this.dmgFlash = Math.max(0, this.dmgFlash - dt * 2.0);
+    // the standing weight and the flash never stack past what the standing weight
+    // alone is at 30 HP: at low health the picture must not disappear
+    const standing = Math.pow(hurt, 1.15) * 0.78;
+    if (e.vig) e.vig.style.opacity = Math.min(0.52, standing + this.dmgFlash).toFixed(3);
+
+    this.drawMap(match, player, dt);
 
     e.cross.classList.toggle('ads', player.adsAmt > 0.5);
     e.cross.classList.toggle('bloom', (player.recoil || 0) > 0.35);
