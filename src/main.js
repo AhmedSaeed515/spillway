@@ -145,6 +145,12 @@ function setupAfterLoad() {
     start: () => startMatch(),
     state: () => state,
     player, weapon, match, camera, scene, level, input,
+    frameTime: () => {
+      if (!frameTimes.length) return { n: 0 };
+      const s = [...frameTimes].sort((a, b) => a - b);
+      const avg = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
+      return { n: frameTimes.length, avgMs: +avg.toFixed(2), medianMs: +s[s.length >> 1].toFixed(2), worstMs: +s[s.length - 1].toFixed(2), p95Ms: +s[Math.floor(s.length * 0.95)].toFixed(2) };
+    },
     stats: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, texs: renderer.info.memory.textures }),
     pose(opts = {}) {
       if (opts.pos) player.pos.set(opts.pos[0], opts.pos[1], opts.pos[2]);
@@ -174,7 +180,10 @@ function onResize() {
 }
 
 renderer.autoClear = false;
+// frame-time sampler: how long the draw call itself takes, independent of vsync
+const frameTimes = [];
 function renderFrame() {
+  const t0 = performance.now();
   renderer.clear();
   renderer.render(scene, camera);
   if (weapon) {
@@ -186,6 +195,10 @@ function renderFrame() {
       renderer.clearDepth();
       renderer.render(viewScene, viewCam);
     }
+  }
+  if (state === 'play') {
+    frameTimes.push(performance.now() - t0);
+    if (frameTimes.length > 240) frameTimes.shift();
   }
 }
 

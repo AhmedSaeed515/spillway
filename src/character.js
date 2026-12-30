@@ -30,8 +30,8 @@ export class Character {
 
     const geo = getBodyGeo(team);
     this.mat = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.58, metalness: 0.22,
-      emissive: 0x0a161b, emissiveIntensity: 0.5,
+      vertexColors: true, roughness: 0.62, metalness: 0.18,
+      emissive: 0x02070a, emissiveIntensity: 0.12,
     });
     this.bones = buildSkeleton();
     const boneList = Object.keys(JOINTS).map(n => this.bones[n]);
@@ -76,16 +76,16 @@ export class Character {
 
       // nozzle and plume live in body space so the plume always trails
       // down and back, whatever the wing bone is doing
-      const n = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.16, 8), nozzleMat);
+      const n = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.05, 0.1, 8), nozzleMat);
       n.position.set(s * 0.26, 1.30, -0.36);
       this.pose.add(n);
       this.nozzles.push(n);
 
       const plume = new THREE.Group();
       plume.position.set(s * 0.26, 1.30 - 0.95, -0.36);
-      plume.rotation.x = Math.PI + 0.5;
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.5, 8), jetMat);
-      f.position.y = -0.25;
+      plume.rotation.x = Math.PI + 0.38;
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.085, 1.3, 10, 1, true), jetMat);
+      f.position.y = -0.65;
       plume.add(f);
       plume.visible = false;
       this.pose.add(plume);
