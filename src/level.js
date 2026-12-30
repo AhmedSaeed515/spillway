@@ -144,8 +144,12 @@ export class Level {
     const blocks = [];
     const clearZones = [
       { x: 0, z: 0, r: 17 },        // node plaza
-      { x: 0, z: 30, r: 11 },       // blue spawn
-      { x: 0, z: -32, r: 11 },      // red spawn
+      { x: 0, z: 30, r: 13 },       // blue spawn
+      { x: 0, z: -32, r: 13 },      // red spawn
+      { x: 0, z: 20, r: 9 },        // spawn corridor
+      { x: 0, z: 10, r: 9 },
+      { x: 0, z: -20, r: 9 },
+      { x: 0, z: -10, r: 9 },
     ];
     const clearOf = (x, z, pad) => clearZones.some(c => Math.hypot(x - c.x, z - c.z) < c.r + pad);
     const rings = [

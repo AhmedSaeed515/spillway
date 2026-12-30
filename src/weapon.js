@@ -82,6 +82,9 @@ export class Weapon {
     this.swayY += (Math.cos(player.bob * 2) * 0.01 * Math.min(1, speed / 8) - this.swayY) * Math.min(1, dt * 8);
 
     const ads = player.adsAmt;
+    const asp = this.camera.aspect || 1.6;
+    const sc = THREE.MathUtils.clamp(0.66 + asp * 0.16, 0.68, 0.92);
+    this.group.scale.setScalar(sc);
     const target = this.basePos.clone().lerp(this.adsPos, ads);
     const reloadDip = this.reloading > 0 ? Math.sin((1 - this.reloading / CONFIG.reloadTime) * Math.PI) * 0.16 : 0;
     this.group.position.set(

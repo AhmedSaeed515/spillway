@@ -34,7 +34,8 @@ viewLight.position.set(0.3, 0.1, 0.2);
 camera.add(viewLight);
 
 // ---- lights
-const hemi = new THREE.HemisphereLight(0xbcd6ea, 0x8a6242, 1.35);
+const hemi = new THREE.HemisphereLight(0xbcd6ea, 0x9a7050, 1.7);
+scene.add(new THREE.AmbientLight(0xffd9b8, 0.22));
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffd8ae, 3.1);
 sun.position.set(-58, 62, -46);
@@ -99,6 +100,8 @@ function setupAfterLoad() {
   weapon = texRef.weapon;
   hud = new HUD();
   input = new Input();
+  if (new URLSearchParams(location.search).has('touch')) input.isTouch = true;
+  document.body.classList.toggle('touch', input.isTouch);
   input.attach(canvas, document);
   audio = new Audio();
   match = new Match(scene, level, player, fx);

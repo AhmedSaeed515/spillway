@@ -163,3 +163,11 @@ canvas#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-ac
 .end-stats span:nth-child(even){text-align:left}
 #rotate{position:absolute;inset:auto 0 calc(96px + var(--safe-b)) 0;z-index:55;display:flex;justify-content:center;gap:10px;align-items:center;
   font:600 10px/1 var(--mono);letter-spacing:.16em;color:var(--dim)}
+
+/* touch layout: keep the HUD out of the thumb zone */
+body.touch .bottom-right{top:calc(84px + var(--safe-t));bottom:auto}
+body.touch .bottom-left{left:calc(12px + var(--safe-l));bottom:auto;top:calc(84px + var(--safe-t));width:104px}
+body.touch .feed{top:calc(150px + var(--safe-t))}
+body.touch .ability-row{opacity:.9}
+body.touch .crosshair{top:46%}
+body.touch #touch .small-row{bottom:200px}

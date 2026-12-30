@@ -6,7 +6,7 @@ export class Input {
     this.mouseDown = [false, false, false];
     this.locked = false;
     this.touch = { moveX: 0, moveZ: 0, stickId: null, lookId: null, lookX: 0, lookY: 0 };
-    this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
     this.onPause = null;
     this.enabled = false;
   }
