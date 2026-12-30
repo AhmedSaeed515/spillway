@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { getBodyGeo } from './body.js';
 import { buildSkeleton, Poser, JOINTS } from './rig.js';
+import { weaponProp } from './glbmesh.js';
 
 // a soft radial flame sprite: bright core falling to nothing at the edge
 let FLAME_TEX = null;
@@ -124,6 +125,17 @@ export class Character {
     this.glove.position.set(0.20 - JOINTS.handR[0], 1.10 - JOINTS.handR[1], 0.28 - JOINTS.handR[2]);
     this.glove.scale.set(1.15, 1.0, 1.25);
     this.bones.handR.add(this.glove);
+
+    // the rifle, socketed on the right hand. Modelled along +x, so it is turned
+    // a quarter turn to lie along the character's forward axis, and scaled from
+    // its 2-unit length to a real rifle's 0.95 m.
+    this.weapon = null;
+    weaponProp('assets/rifle.glb', {
+      scale: 0.475, ry: -Math.PI / 2, pos: [0.0, -0.03, 0.02],
+    }).then((m) => {
+      this.weapon = m;
+      this.bones.handR.add(m);
+    }).catch((e) => { console.warn('rifle socket failed', e.message); });
 
     // visor glow over the face
     this.visor = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.055),
