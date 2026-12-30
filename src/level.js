@@ -86,6 +86,7 @@ export class Level {
     const r = this.rnd;
     const plaster = new Builder(), roof = new Builder(), stone = new Builder(), glass = new Builder();
     const timber = new Builder();
+    const awnA = new Builder(), awnB = new Builder();
     const W = CONFIG.worldSize;
 
     // ---- ground
@@ -434,8 +435,24 @@ export class Level {
       const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
       if (Math.hypot(x, z) < 7) continue;
       const s = 1.4 + r() * 1.6;
-      stone.addBox(s, s, s, x, s / 2, z, 0x6f5b45, r() * 3, 0.6);
-      this.addCollider(s, s, s, x, s / 2, z);
+      const rot = r() * 3;
+      const timberCrate = r() > 0.45;
+      if (timberCrate) {
+        // timber crate: plank body, darker frame, lighter lid
+        timber.addBox(s, s, s, x, s / 2, z, 0x8a6440, rot, 0.5);
+        timber.addBox(s * 1.04, 0.14, s * 1.04, x, s - 0.07, z, 0xa07c50, rot, 0.6);
+        timber.addBox(s * 1.02, 0.12, s * 1.02, x, 0.12, z, 0x6d4d31, rot, 0.6);
+        for (const side of [-1, 1]) {
+          timber.addBox(0.12, s * 0.94, s * 1.02, x + Math.cos(rot) * side * s * 0.46, s / 2, z - Math.sin(rot) * side * s * 0.46, 0x6d4d31, rot, 0.6);
+        }
+      } else {
+        // stone block: chamfered look from an inset top, a capstone lip and a band
+        stone.addBox(s, s, s, x, s / 2, z, 0x9c8668, rot, 0.5);
+        stone.addBox(s * 0.94, 0.16, s * 0.94, x, s + 0.04, z, 0xb59e7c, rot, 0.6);
+        stone.addBox(s * 1.05, 0.14, s * 1.05, x, s * 0.52, z, 0x857052, rot, 0.6);
+        stone.addBox(s * 1.02, 0.16, s * 1.02, x, 0.08, z, 0x7d6a4e, rot, 0.6);
+      }
+      this.addCollider(s, s + 0.2, s, x, (s + 0.2) / 2, z);
     }
 
     // ---- distant ridges: silhouette cones so the horizon reads as a valley
@@ -511,22 +528,19 @@ export class Level {
       for (const [dx, dz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) {
         stone.addBox(0.14, 2.3, 0.14, x + Math.cos(rot) * dx - Math.sin(rot) * dz, 1.15, z + Math.sin(rot) * dx + Math.cos(rot) * dz, 0x6a5540, rot, 1);
       }
-      // pitched striped canopy with a valance (sheet 04), built in the stall's own frame
-      const canA = i % 2 ? 0xa8433a : 0x2f7f86;
-      const canB = 0xe6dcc2;
-      const base = new THREE.Matrix4().compose(new THREE.Vector3(x, 2.55, z),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0)), new THREE.Vector3(1, 1, 1));
-      const at = (lx, ly, lz, pitch) => base.clone().multiply(new THREE.Matrix4().compose(
-        new THREE.Vector3(lx, ly, lz),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, 0, 0)), new THREE.Vector3(1, 1, 1)));
-      for (const side of [-1, 1]) {
-        for (let k = 0; k < 4; k++) {
-          roof.add(new THREE.BoxGeometry(0.74, 0.07, 1.7),
-            at((k - 1.5) * 0.75, 0, side * 0.75, side * 0.32), k % 2 ? canA : canB, 1);
-        }
-      }
-      roof.add(new THREE.BoxGeometry(3.1, 0.1, 0.12), at(0, 0.26, 0, 0), 0xb08a4a, 0.7);   // ridge
-      roof.add(new THREE.BoxGeometry(3.0, 0.34, 0.07), at(0, -0.22, 1.55, 0), canA, 0.9);  // valance
+      // one canopy box with a striped texture, plus a valance strip at the front
+      const canopy = i % 2 ? awnB : awnA;
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0));
+      const cm = new THREE.Matrix4().compose(new THREE.Vector3(x, 2.52, z), q, new THREE.Vector3(1, 1, 1));
+      canopy.add(new THREE.BoxGeometry(3.2, 0.14, 2.7), cm, 0xffffff, 0.34);
+      // gold ridge cap along the middle
+      stone.addBox(3.24, 0.08, 0.16, x, 2.62, z, 0xc9a24a, rot, 0.8);
+      // valance hanging off the front edge
+      const vOff = 1.32;
+      canopy.add(new THREE.BoxGeometry(3.2, 0.32, 0.06),
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(x + Math.sin(rot) * vOff, 2.34, z + Math.cos(rot) * vOff), q, new THREE.Vector3(1, 1, 1)),
+        0xffffff, 0.34);
       // counter
       plaster.addBox(2.4, 0.9, 1.2, x, 0.45, z + Math.cos(rot) * 0.8, 0x7d6144, rot, 0.6);
       this.addCollider(2.4, 0.9, 1.2, x, 0.45, z + Math.cos(rot) * 0.8);
@@ -591,8 +605,8 @@ export class Level {
     for (const fx of [-6.4, 0, 6.4]) {
       // stone lip the water spills over, with the rounded water roll on top of it
       stone.addBox(6.8, 0.6, 1.4, fx, fallTop, damZ + 6.7, 0x8a7d69, 0, 0.4);
-      const rollMat = new THREE.MeshStandardMaterial({ color: 0xdff8ff, roughness: 0.18, metalness: 0.1,
-        emissive: 0x2f7f92, emissiveIntensity: 0.5 });
+      const rollMat = new THREE.MeshStandardMaterial({ color: 0xcfdfe4, roughness: 0.3, metalness: 0.05,
+        emissive: 0x24454d, emissiveIntensity: 0.12 });
       const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 6.4, 10), rollMat);
       roll.rotation.z = Math.PI / 2;
       roll.position.set(fx, fallTop + 0.28, damZ + 7.1);
@@ -610,14 +624,14 @@ export class Level {
         sheets.push({ tex, speed });
         return m;
       };
-      layer(5.8, 0.00, 0.9, 0.42, [1.2, 2.0], 0x9fd8e8, false);
-      layer(5.2, 0.16, 0.5, 0.78, [1.6, 3.0], 0xcfeeff, true);
-      layer(4.4, 0.30, 0.42, 1.25, [2.2, 4.4], 0xe8fbff, true);
+      layer(5.8, 0.00, 0.78, 0.42, [1.2, 2.0], 0xa9c8d2, false);
+      layer(5.2, 0.16, 0.34, 0.78, [1.6, 3.0], 0xd7e8ee, true);
+      layer(4.4, 0.30, 0.28, 1.25, [2.2, 4.4], 0xeaf6fa, true);
 
       // aerated white band where it hits the channel
       const aer = this.tex.fall.clone(); aer.repeat.set(2.4, 3.4); aer.needsUpdate = true;
-      const aerMat = new THREE.MeshBasicMaterial({ map: aer, color: 0xffffff, transparent: true,
-        opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const aerMat = new THREE.MeshBasicMaterial({ map: aer, color: 0xeaf7fb, transparent: true,
+        opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
       const aerM = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 3.2), aerMat);
       aerM.position.set(fx, 1.7, damZ + 6.5);
       this.scene.add(aerM);
@@ -626,7 +640,7 @@ export class Level {
       // foam on the water surface
       const foamTex = this.tex.fall.clone(); foamTex.repeat.set(2, 2); foamTex.needsUpdate = true;
       const foam = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 5.0),
-        new THREE.MeshBasicMaterial({ map: foamTex, color: 0xdff6ff, transparent: true, opacity: 0.5,
+        new THREE.MeshBasicMaterial({ map: foamTex, color: 0xe6f4f8, transparent: true, opacity: 0.34,
           blending: THREE.AdditiveBlending, depthWrite: false }));
       foam.rotation.x = -Math.PI / 2;
       foam.position.set(fx, 0.12, damZ + 9.8);
@@ -635,14 +649,14 @@ export class Level {
 
       // mist: soft billboards drifting up off the plunge pool
       const puffs = [];
-      for (let i = 0; i < 7; i++) {
-        const mat = new THREE.SpriteMaterial({ map: this.tex.glow, color: 0xdff6ff, transparent: true,
-          opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false });
+      for (let i = 0; i < 6; i++) {
+        const mat = new THREE.SpriteMaterial({ map: this.tex.glow, color: 0xdfeef2, transparent: true,
+          opacity: 0.15, blending: THREE.AdditiveBlending, depthWrite: false });
         const sp = new THREE.Sprite(mat);
-        sp.position.set(fx + (Math.random() - 0.5) * 5.5, 0.6 + Math.random() * 3.4, damZ + 8 + Math.random() * 3);
-        const sc = 2.6 + Math.random() * 3.4;
-        sp.scale.set(sc, sc, 1);
-        sp.userData = { y0: sp.position.y, vy: 0.5 + Math.random() * 0.9, ph: Math.random() * 6.28, sc };
+        sp.position.set(fx + (Math.random() - 0.5) * 7, 0.5 + Math.random() * 1.6, damZ + 8.5 + Math.random() * 3.5);
+        const sx = 5.5 + Math.random() * 3.0;
+        sp.scale.set(sx, sx * 0.55, 1);
+        sp.userData = { vy: 0.25 + Math.random() * 0.35, ph: Math.random() * 6.28, sc: sx, top: 3.0 };
         this.scene.add(sp);
         puffs.push(sp);
       }
@@ -650,11 +664,12 @@ export class Level {
         for (const sp of puffs) {
           const d = sp.userData;
           sp.position.y += d.vy * dt;
-          if (sp.position.y > 8.5) sp.position.y = 0.5;
-          const k = 0.1 + 0.1 * Math.sin(t * 0.8 + d.ph);
-          sp.material.opacity = Math.max(0.03, k);
-          const g = d.sc * (1 + 0.12 * Math.sin(t * 0.5 + d.ph));
-          sp.scale.set(g, g, 1);
+          if (sp.position.y > d.top) sp.position.y = 0.4;
+          // fades out with height so it stays a low haze, not a column
+          const h = (sp.position.y - 0.4) / (d.top - 0.4);
+          sp.material.opacity = Math.max(0, 0.16 * (1 - h) * (0.75 + 0.25 * Math.sin(t * 0.7 + d.ph)));
+          const g = d.sc * (1 + 0.1 * Math.sin(t * 0.45 + d.ph));
+          sp.scale.set(g, g * 0.55, 1);
         }
       });
     }
@@ -786,6 +801,8 @@ export class Level {
     mkMesh(stone, new THREE.MeshStandardMaterial({ map: this.tex.stone, vertexColors: true, roughness: 0.95 }));
     mkMesh(glass, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false);
     mkMesh(timber, new THREE.MeshStandardMaterial({ map: plasterTex, vertexColors: true, roughness: 0.95 }));
+    mkMesh(awnA, new THREE.MeshStandardMaterial({ map: this.tex.canopyA, vertexColors: true, roughness: 0.9 }));
+    mkMesh(awnB, new THREE.MeshStandardMaterial({ map: this.tex.canopyB, vertexColors: true, roughness: 0.9 }));
 
     this.buildNode();
     this.buildSky();

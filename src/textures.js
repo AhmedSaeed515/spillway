@@ -154,16 +154,42 @@ export function makeTextures(onStep) {
   }
   onStep && onStep();
 
+  // --- striped market canopy: cream alternating with a colour, hem shadow at the bottom
+  {
+    for (const [key, col] of [['canopyA', '#2f7f86'], ['canopyB', '#a8433a']]) {
+      const c = cv(S), x = c.getContext('2d');
+      x.fillStyle = '#e9dfc4'; x.fillRect(0, 0, S, S);
+      const bands = 8, bw = S / bands;
+      for (let i = 0; i < bands; i++) {
+        if (i % 2 === 0) continue;
+        x.fillStyle = col;
+        x.fillRect(i * bw, 0, bw, S);
+      }
+      // shade so it is not flat
+      const g = x.createLinearGradient(0, 0, 0, S);
+      g.addColorStop(0, 'rgba(255,255,255,0.22)');
+      g.addColorStop(0.6, 'rgba(0,0,0,0.0)');
+      g.addColorStop(1, 'rgba(0,0,0,0.28)');
+      x.fillStyle = g; x.fillRect(0, 0, S, S);
+      noiseOverlay(x, S, 10, 6);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+      t.colorSpace = THREE.SRGBColorSpace;
+      T[key] = t;
+    }
+  }
+  onStep && onStep();
+
   // --- falling water: vertical streaks
   {
     const c = cv(S), x = c.getContext('2d');
-    x.fillStyle = '#2c7f92'; x.fillRect(0, 0, S, S);
+    x.fillStyle = '#7fa8b3'; x.fillRect(0, 0, S, S);
     const r = rnd(311);
     for (let i = 0; i < 220; i++) {
       const sx = r() * S, sy = r() * S, len = 20 + r() * 90, w = 0.7 + r() * 2.6;
       const g = x.createLinearGradient(sx, sy, sx, sy + len);
       g.addColorStop(0, 'rgba(255,255,255,0)');
-      g.addColorStop(0.35, 'rgba(232,250,255,' + (0.35 + r() * 0.5) + ')');
+      g.addColorStop(0.35, 'rgba(240,252,255,' + (0.28 + r() * 0.42) + ')');
       g.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = g;
       x.fillRect(sx, sy, w, len);
