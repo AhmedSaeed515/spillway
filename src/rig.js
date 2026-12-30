@@ -197,3 +197,134 @@ function adjacency(geo, n) {
   }
   return adj.map(s => [...s]);
 }
+
+// ---- clips. Every value is an offset in radians from the flying bind pose, and
+// because the bind pose is asymmetric, the ground clips have to undo it first.
+const ZERO = [0, 0, 0];
+const clip = (o) => o || ZERO;
+
+// legs under the body for anything that is not flying: undo the trailing knee and
+// the tucked knee, then swing
+const STANCE = {
+  hipL: [0.48, 0, 0], kneeL: [-0.10, 0, 0],
+  hipR: [-0.72, 0, 0], kneeR: [0.90, 0, 0],
+};
+
+export const CLIPS = {
+  // low hover-glide: the locomotion this design actually wants. Legs trail,
+  // wings wide, no planted feet, so nothing has to fight the bind pose
+  glide: {
+    hips: [0.10, 0, 0], chest: [0.12, 0, 0], head: [-0.18, 0, 0],
+    hipL: [0.10, 0, 0.06], kneeL: [0.38, 0, 0], ankleL: [0.12, 0, 0],
+    hipR: [-0.20, 0, -0.06], kneeR: [0.58, 0, 0], ankleR: [0.10, 0, 0],
+    shoulderL: [0.34, 0, -0.44], elbowL: [0.32, 0, 0],
+    shoulderR: [0.26, 0, 0.40], elbowR: [0.26, 0, 0],
+    wingRootL: [0, 0, 0.34], wingMidL: [0, 0, 0.24],
+    wingRootR: [0, 0, -0.34], wingMidR: [0, 0, -0.24],
+  },
+  idle: {
+    hips: [0.02, 0, 0], chest: [-0.04, 0, 0], head: [0.06, 0, 0],
+    hipL: [0.22, 0, 0.05], kneeL: [0.18, 0, 0],
+    hipR: [-0.30, 0, -0.05], kneeR: [0.45, 0, 0],
+    shoulderL: [-0.10, 0, -0.16], elbowL: [0.10, 0, 0],
+    shoulderR: [-0.06, 0, 0.10], elbowR: [0.06, 0, 0],
+    wingRootL: [0, 0, 0.10], wingMidL: [0, 0, 0.08], wingRootR: [0, 0, -0.10], wingMidR: [0, 0, -0.08],
+  },
+  run: {
+    ...STANCE,
+    hips: [0.06, 0, 0], chest: [0.04, 0, 0], head: [-0.10, 0, 0],
+    shoulderL: [0.20, 0, -0.12], elbowL: [0.30, 0, 0],
+    shoulderR: [0.10, 0, 0.12], elbowR: [0.20, 0, 0],
+    wingRootL: [0, 0, 0.24], wingMidL: [0, 0, 0.18], wingRootR: [0, 0, -0.24], wingMidR: [0, 0, -0.18],
+  },
+  jet: {
+    hips: [-0.10, 0, 0], chest: [0.10, 0, 0], head: [-0.16, 0, 0],
+    hipL: [0.30, 0, 0.08], kneeL: [0.55, 0, 0], ankleL: [0.20, 0, 0],
+    hipR: [-0.55, 0, -0.08], kneeR: [0.70, 0, 0], ankleR: [0.15, 0, 0],
+    shoulderL: [0.30, 0, -0.34], elbowL: [0.45, 0, 0],
+    shoulderR: [0.22, 0, 0.30], elbowR: [0.30, 0, 0],
+    wingRootL: [0, 0, -0.30], wingMidL: [0, 0, -0.22], wingRootR: [0, 0, 0.30], wingMidR: [0, 0, 0.22],
+  },
+  aim: {
+    hips: [0.04, 0, 0], chest: [-0.06, 0, 0], head: [0.10, 0, 0],
+    shoulderL: [-0.26, 0, -0.10], elbowL: [-0.20, 0, 0],
+    shoulderR: [-0.30, 0, 0.06], elbowR: [-0.16, 0, 0],
+    wingRootL: [0, 0, 0.16], wingRootR: [0, 0, -0.16],
+  },
+  hit: {
+    hips: [-0.16, 0, 0.06], chest: [-0.22, 0.10, 0], head: [0.26, -0.12, 0],
+    shoulderL: [0.20, 0, -0.40], elbowL: [0.30, 0, 0],
+    shoulderR: [0.10, 0, 0.36], elbowR: [0.20, 0, 0],
+    wingRootL: [0, 0, -0.22], wingRootR: [0, 0, 0.22],
+  },
+};
+
+const ALL_BONES = Object.keys(JOINTS).filter(n => n !== 'root');
+
+// blends the clips and eases every bone toward the result
+export class Poser {
+  constructor(bones) {
+    this.bones = bones;
+    this.cur = {};
+    for (const n of ALL_BONES) this.cur[n] = [0, 0, 0];
+  }
+
+  update(dt, st) {
+    const speed = Math.min(1, (st.speed || 0) / 7);
+    const air = st.onGround ? 0 : 1;
+    const jet = st.jetting ? 1 : 0;
+    const aim = st.aim || 0;
+    const hit = st.hit || 0;
+    const idle = Math.max(0, 1 - speed - jet - aim - hit);
+    const ground = speed * (1 - jet) * (1 - air * 0.85);
+    const run = st.forceRun ? ground : 0;
+    const glide = st.forceRun ? 0 : ground;
+    const weights = { idle, run, glide, jet: jet * (0.35 + air * 0.65), aim: aim * 0.9, hit };
+    const total = Object.values(weights).reduce((a, b) => a + b, 0) || 1;
+
+    const phase = st.phase || 0;
+    const swing = Math.sin(phase), swing2 = Math.sin(phase + Math.PI);
+    const rate = Math.min(1, dt * 12);
+
+    for (const n of ALL_BONES) {
+      const acc = [0, 0, 0];
+      for (const [name, w] of Object.entries(weights)) {
+        if (w <= 0.001) continue;
+        const c = clip(CLIPS[name][n]);
+        acc[0] += c[0] * w; acc[1] += c[1] * w; acc[2] += c[2] * w;
+      }
+      acc[0] /= total; acc[1] /= total; acc[2] /= total;
+
+      // the run cycle's own swing, on top of the stance correction
+      const runW = weights.run / total;
+      if (runW > 0.001) {
+        if (n === 'hipL') acc[0] += swing * 0.62 * runW;
+        if (n === 'hipR') acc[0] += swing2 * 0.62 * runW;
+        if (n === 'kneeL') acc[0] += Math.max(0, -swing) * 0.85 * runW;
+        if (n === 'kneeR') acc[0] += Math.max(0, -swing2) * 0.85 * runW;
+        if (n === 'shoulderL') acc[0] += swing2 * 0.40 * runW;
+        if (n === 'shoulderR') acc[0] += swing * 0.20 * runW;
+      }
+      // a slow hover breath and a fast wing flutter while the jets burn
+      const glideW = weights.glide / total;
+      if (glideW > 0.001) {
+        const s1 = Math.sin((st.t || 0) * 2.1), s2 = Math.sin((st.t || 0) * 2.1 + 1.6);
+        if (n === 'hipL') acc[0] += s1 * 0.10 * glideW;
+        if (n === 'hipR') acc[0] += s2 * 0.10 * glideW;
+        if (n === 'kneeL') acc[0] += Math.max(0, -s1) * 0.18 * glideW;
+        if (n === 'kneeR') acc[0] += Math.max(0, -s2) * 0.18 * glideW;
+        if (n === 'wingMidL') acc[2] += Math.sin((st.t || 0) * 1.4) * 0.07 * glideW;
+        if (n === 'wingMidR') acc[2] -= Math.sin((st.t || 0) * 1.4) * 0.07 * glideW;
+      }
+      const bob = Math.sin((st.t || 0) * 1.7);
+      if (n === 'wingMidL') acc[2] += bob * 0.06 + Math.sin((st.t || 0) * 9) * 0.05 * jet;
+      if (n === 'wingMidR') acc[2] -= bob * 0.06 + Math.sin((st.t || 0) * 9) * 0.05 * jet;
+
+      const cur = this.cur[n];
+      cur[0] += (acc[0] - cur[0]) * rate;
+      cur[1] += (acc[1] - cur[1]) * rate;
+      cur[2] += (acc[2] - cur[2]) * rate;
+      this.bones[n].rotation.set(cur[0], cur[1], cur[2]);
+    }
+  }
+}

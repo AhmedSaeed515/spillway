@@ -2,6 +2,7 @@
 // motion lives in the transform: bank, pitch, hover bob, landing dip, recoil.
 import * as THREE from '../vendor/three.module.min.js';
 import { getBodyGeo } from './body.js';
+import { buildSkeleton, Poser, JOINTS } from './rig.js';
 
 export const TEAMS = {
   us: { main: 0x1e8fa0, mainDark: 0x145f6b, gold: 0xd8a53c, visor: 0x4fe8ff, jet: 0x7ff2ff, cloth: 0x2a4c52 },
@@ -32,10 +33,17 @@ export class Character {
       vertexColors: true, roughness: 0.58, metalness: 0.22,
       emissive: 0x0a161b, emissiveIntensity: 0.5,
     });
+    this.bones = buildSkeleton();
+    const boneList = Object.keys(JOINTS).map(n => this.bones[n]);
+    this.poser = new Poser(this.bones);
     if (geo) {
-      this.mesh = new THREE.Mesh(geo, this.mat);
+      this.mesh = new THREE.SkinnedMesh(geo, this.mat);
+      this.mesh.add(this.bones.root);
       this.mesh.position.y = -0.95;
+      this.mesh.frustumCulled = false;
       this.mesh.castShadow = true;
+      this.mesh.updateMatrixWorld(true);
+      this.mesh.bind(new THREE.Skeleton(boneList));
       this.pose.add(this.mesh);
     } else {
       // the game still runs if the mesh never arrives
@@ -44,6 +52,9 @@ export class Character {
       this.mesh.position.y = 0.95;
       this.pose.add(this.mesh);
     }
+
+    this.hitT = 0;
+    this.forceRun = false;   // locomotion: low hover-glide unless this is on
 
     // jets on the back, at the wing roots
     this.flames = [];
@@ -121,6 +132,14 @@ export class Character {
       }
     }
     this.visor.material.opacity = 0.55 + Math.sin(this.t * 2.3) * 0.12 + this.jetAmt * 0.2;
+
+    // skeleton: the clips own every bone, the transform above only moves the body
+    this.hitT = Math.max(0, this.hitT - dt * 2.6);
+    this.poser.update(dt, {
+      speed: spd, onGround: st.onGround, jetting: st.jetting,
+      aim: st.aim || 0, hit: Math.min(1, this.hitT * 1.6), phase: this.t * (2.2 + spd * 1.55),
+      t: this.t, forceRun: this.forceRun,
+    });
   }
 
   dispose() {

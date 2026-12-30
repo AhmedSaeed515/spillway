@@ -1,6 +1,7 @@
 // The winged soldier he sent as a single static mesh: one shell, POSITION only,
 // no UVs, no rig. We weld it, light it, and colour it by position.
 import * as THREE from '../vendor/three.module.min.js';
+import { skinGeometry } from './rig.js';
 
 export const BODY_URL = 'assets/body.glb';
 
@@ -82,13 +83,13 @@ function weld(positions, indices) {
 
 // colour ramps live here so the whole look is in one place
 const PAL = {
-  plate: new THREE.Color(0x1e8fa0),      // his player concept plate
-  plateDark: new THREE.Color(0x145f6b),
-  cloth: new THREE.Color(0x3f6f78),      // wing membrane, lighter
-  clothLight: new THREE.Color(0x6f9ea6),
-  metal: new THREE.Color(0x5a646d),
-  dark: new THREE.Color(0x141c20),       // under-suit
-  visor: new THREE.Color(0x4fe8ff),
+  plate: new THREE.Color(0x1b8496),      // his player concept plate
+  plateDark: new THREE.Color(0x0a3f49),
+  cloth: new THREE.Color(0x8fb2b6),      // wing membrane, much lighter than the plate
+  clothLight: new THREE.Color(0xc2d8d8),
+  metal: new THREE.Color(0x333a41),      // rifle, spars: dark steel, not teal
+  dark: new THREE.Color(0x0a1013),       // under-suit
+  visor: new THREE.Color(0xd8fbff),
 };
 
 // boots at y=0, 1.8 m to the top of the head (wings go higher, that is fine)
@@ -109,6 +110,7 @@ export function buildBody(glb, team) {
   geo.computeBoundingBox();
   const bb = geo.boundingBox;
   geo.setAttribute('color', new THREE.BufferAttribute(colourise(positions, geo, team), 3));
+  skinGeometry(geo);
   geo.userData.bb = bb;
   return geo;
 }
@@ -119,7 +121,7 @@ function colourise(pos, geo, team) {
   const bb = geo.boundingBox;
   const cy = (bb.min.y + bb.max.y) / 2;
   const c = new THREE.Color();
-  const team_ = team === 'them' ? { plate: 0x8e2f24, plateDark: 0x5c1d16, cloth: 0x6a2a20, clothLight: 0x8f4436, visor: 0xff9a4a } : null;
+  const team_ = team === 'them' ? { plate: 0x8e2f24, plateDark: 0x4a140f, cloth: 0xbd9484, clothLight: 0xd9bcae, visor: 0xffd2a8 } : null;
   const plate = new THREE.Color(team_ ? team_.plate : PAL.plate);
   const plateDark = new THREE.Color(team_ ? team_.plateDark : PAL.plateDark);
   const cloth = new THREE.Color(team_ ? team_.cloth : PAL.cloth);
@@ -129,16 +131,16 @@ function colourise(pos, geo, team) {
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
     const ax = Math.abs(x);
-    const wing = smooth(ax, 0.40, 0.52);           // the membranes sweep wide on x
+    const wing = smooth(ax, 0.38, 0.50);           // the membranes sweep wide on x
     const spar = wing * smooth(z, -0.34, -0.24);   // the leading edge of each wing
-    const rifle = smooth(z, 0.16, 0.30) * (1 - smooth(y, 0.9, 1.25)) * (1 - smooth(ax, 0.55, 0.8));
+    const rifle = smooth(z, 0.19, 0.27) * smooth(y, 0.58, 0.68) * (1 - smooth(y, 1.34, 1.44)) * (1 - smooth(ax, 0.32, 0.42));
     const head = smooth(y, 1.55, 1.66);
-    const visorBand = head * smooth(z, 0.02, 0.12) * (1 - smooth(ax, 0.14, 0.22));
+    const visorBand = smooth(y, 1.58, 1.63) * (1 - smooth(y, 1.72, 1.77)) * smooth(z, 0.06, 0.14) * (1 - smooth(ax, 0.10, 0.16));
     const legs = 1 - smooth(y, 0.55, 0.95);        // shins and boots read as under-suit
     const core = (1 - smooth(ax, 0.10, 0.18)) * (1 - smooth(Math.abs(z + 0.05), 0.05, 0.22));
 
     c.copy(plate).lerp(plateDark, 0.35 * (1 - head) * (1 - wing));
-    c.lerp(cloth, wing); c.lerp(clothLight, wing * 0.45 * (1 - spar));
+    c.lerp(cloth, wing); c.lerp(clothLight, wing * 0.6 * (1 - spar));
     c.lerp(PAL.metal, Math.max(spar * 0.85, rifle));
     c.lerp(PAL.dark, Math.max(legs * 0.75, core * 0.8) * (1 - wing) * (1 - head));
     c.lerp(visor, visorBand);

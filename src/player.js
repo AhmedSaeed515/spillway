@@ -376,6 +376,7 @@ export class Player extends Actor {
       jetting: jetting,
       sliding: this.slideT > 0,
       aimPitch: this.pitch,
+      aim: this.adsAmt,
     });
     ch.root.visible = this.thirdPerson && this.alive;
   }
