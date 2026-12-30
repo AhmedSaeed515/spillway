@@ -23,7 +23,7 @@ renderer.setPixelRatio(quality.pixelRatio);
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.18;
+renderer.toneMappingExposure = 1.24;
 renderer.shadowMap.enabled = quality.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -41,11 +41,14 @@ viewSun.position.set(-1, 1.4, 1.2);
 viewScene.add(viewSun);
 
 // ---- lights
-const hemi = new THREE.HemisphereLight(0xbcd6ea, 0x9a7050, 1.7);
-scene.add(new THREE.AmbientLight(0xffd9b8, 0.22));
+// three sources: a warm low sun from the left, a cool fill from the right, and
+// a cool rim from behind the subject so the crews read against the buildings.
+// the ground half of the hemisphere is the channel water's teal, not sand: the
+// bounce off the water is what stops the shade going grey.
+const hemi = new THREE.HemisphereLight(0xffe6c4, 0x3f6a66, 0.92);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffd8ae, 3.1);
-sun.position.set(-58, 62, -46);
+const sun = new THREE.DirectionalLight(0xffc07a, 2.6);
+sun.position.set(-64, 30, -30);
 sun.castShadow = quality.shadows;
 if (quality.shadows) {
   sun.shadow.mapSize.set(1024, 1024);
@@ -57,9 +60,18 @@ if (quality.shadows) {
 }
 scene.add(sun);
 scene.add(sun.target);
-const fill = new THREE.DirectionalLight(0x6f96b8, 0.8);
-fill.position.set(40, 24, 50);
+const fill = new THREE.DirectionalLight(0x9fc4d8, 0.82);
+fill.position.set(56, 38, 40);
 scene.add(fill);
+// the rim: cool, high, from the far side of the node, so it edges helmets and
+// shoulders instead of washing the face the player is looking at
+const rim = new THREE.DirectionalLight(0xcfe8ff, 0.95);
+rim.position.set(10, 34, -80);
+scene.add(rim);
+// teal bounce up off the water, the same trick the reference uses
+const bounce = new THREE.DirectionalLight(0x2e8a94, 0.28);
+bounce.position.set(0, -18, 34);
+scene.add(bounce);
 
 // ---- boot / staged load
 const boot = { fill: $('#bar-fill'), pct: $('#boot-pct'), step: $('#boot-step') };
