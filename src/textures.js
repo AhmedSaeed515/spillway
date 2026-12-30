@@ -84,7 +84,7 @@ export function makeTextures(onStep) {
   // --- roof tiles: rows of curved terracotta
   {
     const c = cv(S), x = c.getContext('2d');
-    x.fillStyle = '#7d3f28'; x.fillRect(0, 0, S, S);
+    x.fillStyle = '#b58540'; x.fillRect(0, 0, S, S);
     const rowH = 32, tileW = 32;
     for (let ry = 0; ry < S / rowH; ry++) {
       for (let tx = -1; tx < S / tileW + 1; tx++) {
@@ -92,16 +92,16 @@ export function makeTextures(onStep) {
         const px = tx * tileW + ox, py = ry * rowH;
         const shade = 0.75 + ((tx * 7 + ry * 13) % 5) * 0.06;
         const g = x.createLinearGradient(px, py, px + tileW, py);
-        g.addColorStop(0, `rgba(60,26,16,${0.55})`);
-        g.addColorStop(0.35, `rgba(${180 * shade | 0},${96 * shade | 0},${64 * shade | 0},1)`);
-        g.addColorStop(0.75, `rgba(${140 * shade | 0},${68 * shade | 0},${44 * shade | 0},1)`);
-        g.addColorStop(1, `rgba(48,20,12,${0.6})`);
+        g.addColorStop(0, `rgba(96,66,26,${0.5})`);
+        g.addColorStop(0.35, `rgba(${232 * shade | 0},${192 * shade | 0},${112 * shade | 0},1)`);
+        g.addColorStop(0.75, `rgba(${196 * shade | 0},${150 * shade | 0},${78 * shade | 0},1)`);
+        g.addColorStop(1, `rgba(88,60,24,${0.55})`);
         x.fillStyle = g;
         x.beginPath();
         x.roundRect ? x.roundRect(px + 1, py + 1, tileW - 2, rowH - 1, [3, 3, 10, 10]) : x.rect(px + 1, py + 1, tileW - 2, rowH - 1);
         x.fill();
       }
-      x.fillStyle = 'rgba(30,12,8,.45)';
+      x.fillStyle = 'rgba(78,52,20,.4)';
       x.fillRect(0, ry * rowH + rowH - 2, S, 2);
     }
     noiseOverlay(x, S, 16, 13);

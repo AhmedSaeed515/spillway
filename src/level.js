@@ -50,6 +50,18 @@ class Builder {
 
 function pick(arr, r) { return arr[Math.floor(r() * arr.length) % arr.length]; }
 
+// a window with a round head, bottom edge at y=0, centred on x=0 (sheet 04)
+function archGeo(w, h, seg = 10) {
+  const rad = w / 2;
+  const sh = new THREE.Shape();
+  sh.moveTo(-rad, 0);
+  sh.lineTo(-rad, h - rad);
+  sh.absarc(0, h - rad, rad, Math.PI, 0, true);
+  sh.lineTo(rad, 0);
+  sh.closePath();
+  return new THREE.ShapeGeometry(sh, seg);
+}
+
 // ---------- world ----------
 export class Level {
   constructor(scene, textures) {
@@ -73,6 +85,7 @@ export class Level {
   build() {
     const r = this.rnd;
     const plaster = new Builder(), roof = new Builder(), stone = new Builder(), glass = new Builder();
+    const timber = new Builder();
     const W = CONFIG.worldSize;
 
     // ---- ground
@@ -155,6 +168,24 @@ export class Level {
     bridgeAt(0, -23.8, 0, 9);
     bridgeAt(23.8, 0, Math.PI / 2, 9);
     bridgeAt(-23.8, 0, Math.PI / 2, 9);
+
+    // ---- gold loading cranes by the dam (sheet 04)
+    for (const cx of [-30, 30]) {
+      const cz2 = -46;
+      stone.addBox(3.2, 0.6, 3.2, cx, 0.3, cz2, 0x8d7d67, 0, 0.5);
+      this.addCollider(3.2, 0.6, 3.2, cx, 0.3, cz2);
+      stone.addBox(3.4, 0.22, 3.4, cx, 0.72, cz2, 0xc9a24a, 0, 0.6);
+      roof.addBox(0.55, 13, 0.55, cx, 7.1, cz2, 0xc9a24a, 0, 0.9);       // mast
+      roof.addBox(9, 0.42, 0.42, cx + 3.4, 13.2, cz2, 0xc9a24a, 0, 0.9);  // jib
+      roof.addBox(2.6, 0.34, 0.34, cx - 1.2, 13.2, cz2, 0xb08d3e, 0, 0.9); // counter jib
+      roof.addBox(0.16, 4.4, 0.16, cx + 7.6, 10.9, cz2, 0x4a423a, 0, 0.9); // cable
+      stone.addBox(0.7, 0.5, 0.7, cx + 7.6, 8.5, cz2, 0x8d7d67, 0, 0.9);  // hook block
+      // guy wires
+      for (const side of [-1, 1]) {
+        roof.addBox(0.12, 5.2, 0.12, cx + side * 2.2, 11.0, cz2, 0x4a423a, 0, 0.9);
+      }
+      this.roofSpots.push(new THREE.Vector3(cx, 13.6, cz2));
+    }
 
     // ---- perimeter cliffs (bound the arena)
     for (let i = 0; i < 26; i++) {
@@ -292,18 +323,78 @@ export class Level {
             const px = b.x + f.n.x * (f.off + 0.05) + f.t.x * off;
             const pz = b.z + f.n.z * (f.off + 0.05) + f.t.z * off;
             const lit = r() > 0.62;
-            // frame
-            const fm = new THREE.Matrix4().compose(new THREE.Vector3(px, ly, pz),
-              new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0)), new THREE.Vector3(1, 1, 1));
-            glass.add(new THREE.PlaneGeometry(1.5, 2.1), fm, 0x2b2018, 1);
-            // pane
-            const pm = new THREE.Matrix4().compose(
-              new THREE.Vector3(px + f.n.x * 0.035, ly, pz + f.n.z * 0.035),
-              new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0)), new THREE.Vector3(1, 1, 1));
-            glass.add(new THREE.PlaneGeometry(1.2, 1.78), pm, lit ? 0xffd9a0 : 0x30251c, 1);
+            const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0));
+            const at = (dx, dy, dz) => new THREE.Matrix4().compose(
+              new THREE.Vector3(px + f.n.x * dx, ly + dy, pz + f.n.z * dx), q, new THREE.Vector3(1, 1, 1));
+            // proud stone frame around an arched opening
+            plaster.add(archGeo(1.76, 2.42), at(0.03, -1.15, 0), 0xbda684, 1);
+            // the opening itself: lit or dark, unlit so it reads at any time of day
+            glass.add(archGeo(1.36, 2.02), at(0.075, -1.01, 0), lit ? 0xffd9a0 : 0x2b2018, 1);
+            // keystone and sill
+            plaster.addBox(0.24, 0.3, 0.12, px + f.n.x * 0.12, ly + 1.19, pz + f.n.z * 0.12, 0xd2bb96, rotY, 1);
+            plaster.addBox(1.94, 0.16, 0.26, px + f.n.x * 0.1, ly - 1.2, pz + f.n.z * 0.1, 0xc0a883, rotY, 1);
           }
         }
       }
+      // ---- shopfront awning on a street face
+      const af = faces[Math.floor(r() * 4)];
+      const arotY = Math.atan2(af.n.x, af.n.z);
+      const ax = b.x + af.n.x * (af.off + 0.55), az = b.z + af.n.z * (af.off + 0.55);
+      if (r() > 0.35) {
+        const stripes = 6, sw = 3.4 / stripes;
+        for (let i = 0; i < stripes; i++) {
+          const off = (i - (stripes - 1) / 2) * sw;
+          const col = i % 2 ? 0xe6dcc2 : (r() > 0.5 ? 0x2f7f86 : 0xa8433a);
+          const cx2 = ax + af.t.x * off, cz2 = az + af.t.z * off;
+          const m = new THREE.Matrix4().compose(
+            new THREE.Vector3(cx2, 2.95, cz2),
+            new THREE.Quaternion().setFromEuler(new THREE.Euler(0.32 * 0, arotY, 0)).multiply(
+              new THREE.Quaternion().setFromEuler(new THREE.Euler(0.34, 0, 0))),
+            new THREE.Vector3(1, 1, 1));
+          plaster.add(new THREE.BoxGeometry(sw * 0.98, 0.07, 1.5), m, col, 1);
+        }
+        // two timber poles
+        for (const side of [-1, 1]) {
+          const px2 = ax + af.t.x * side * 1.55 + af.n.x * 0.55;
+          const pz2 = az + af.t.z * side * 1.55 + af.n.z * 0.55;
+          timber.addBox(0.13, 2.9, 0.13, px2, 1.45, pz2, 0x6b4a2e, 0, 0.8);
+        }
+      }
+
+      // ---- timber balcony on the tall buildings
+      if (b.h > 10.5) {
+        const bf = faces[(Math.floor(r() * 4) + 2) % 4];
+        const brotY = Math.atan2(bf.n.x, bf.n.z);
+        const bx = b.x + bf.n.x * (bf.off + 0.62), bz = b.z + bf.n.z * (bf.off + 0.62);
+        const by = 5.6;
+        timber.addBox(3.6, 0.18, 1.24, bx, by, bz, 0x7a5535, brotY, 0.9);
+        timber.addBox(3.6, 0.1, 0.1, bx + bf.n.x * 0.55, by + 1.02, bz + bf.n.z * 0.55, 0x8a6240, brotY, 1);
+        for (let i = -1; i <= 1; i++) {
+          const ox = bf.t.x * i * 1.5, oz = bf.t.z * i * 1.5;
+          timber.addBox(0.1, 1.0, 0.1, bx + ox + bf.n.x * 0.55, by + 0.55, bz + oz + bf.n.z * 0.55, 0x7a5535, 0, 1);
+          timber.addBox(0.1, 1.0, 0.1, bx + ox, by + 0.55, bz + oz, 0x6b4a2e, 0, 1);
+        }
+      }
+
+      // ---- external timber stair on some buildings
+      if (r() > 0.55) {
+        const sf = faces[Math.floor(r() * 4)];
+        const srotY = Math.atan2(sf.n.x, sf.n.z);
+        const sx = b.x + sf.n.x * (sf.off + 0.7), sz = b.z + sf.n.z * (sf.off + 0.7);
+        const steps = 8, rise = 0.32, run = 0.44;
+        for (let i = 0; i < steps; i++) {
+          const yy = 0.16 + i * rise;
+          const back = (steps - 1 - i) * run;
+          timber.addBox(1.5, 0.14, run + 0.06,
+            sx + sf.t.x * back, yy, sz + sf.t.z * back, 0x7a5535, srotY, 0.9);
+        }
+        for (let i = 0; i < 5; i++) {
+          const hh = (i + 1) * (steps * rise / 5);
+          const back = (steps - 1 - i * 1.4) * run;
+          this.addCollider(1.5, hh, 1.9, sx + sf.t.x * back, hh / 2, sz + sf.t.z * back);
+        }
+      }
+
       this.roofSpots.push(new THREE.Vector3(b.x, b.h + 1.4, b.z));
     }
 
@@ -536,6 +627,7 @@ export class Level {
     mkMesh(roof, new THREE.MeshStandardMaterial({ map: this.tex.roof, vertexColors: true, roughness: 0.85 }));
     mkMesh(stone, new THREE.MeshStandardMaterial({ map: this.tex.stone, vertexColors: true, roughness: 0.95 }));
     mkMesh(glass, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false);
+    mkMesh(timber, new THREE.MeshStandardMaterial({ map: plasterTex, vertexColors: true, roughness: 0.95 }));
 
     this.buildNode();
     this.buildSky();
