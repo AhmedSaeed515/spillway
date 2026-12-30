@@ -336,6 +336,33 @@ export class Level {
           }
         }
       }
+      // ---- doorway with steps and a timber surround (sheet 04 building bases)
+      const df = faces[Math.floor(r() * 4)];
+      const drotY = Math.atan2(df.n.x, df.n.z);
+      const dx3 = b.x + df.n.x * (df.off + 0.06), dz3 = b.z + df.n.z * (df.off + 0.06);
+      glass.add(new THREE.PlaneGeometry(1.35, 2.5), new THREE.Matrix4().compose(
+        new THREE.Vector3(dx3, 1.25, dz3),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, drotY, 0)), new THREE.Vector3(1, 1, 1)), 0x14100d, 1);
+      timber.addBox(1.75, 0.22, 0.22, dx3 + df.n.x * 0.06, 2.62, dz3 + df.n.z * 0.06, 0x7a5535, drotY, 1);
+      for (const side of [-1, 1]) {
+        timber.addBox(0.2, 2.6, 0.2, dx3 + df.t.x * side * 0.78 + df.n.x * 0.05, 1.3, dz3 + df.t.z * side * 0.78 + df.n.z * 0.05, 0x7a5535, drotY, 1);
+      }
+      // two stone steps down to the street
+      for (let st = 0; st < 2; st++) {
+        const out = 0.42 + st * 0.36;
+        const hh = 0.36 - st * 0.18;
+        stone.addBox(1.9, hh, 0.42, dx3 + df.n.x * out, hh / 2, dz3 + df.n.z * out, 0x9d8b74, drotY, 0.5);
+      }
+
+      // ---- drainpipe on a corner
+      if (b.h > 9) {
+        const px3 = b.x + (ca * b.w / 2 + sa * b.d / 2) * 0.94;
+        const pz3 = b.z + (-sa * b.w / 2 + ca * b.d / 2) * 0.94;
+        roof.add(new THREE.CylinderGeometry(0.11, 0.11, b.h, 6),
+          new THREE.Matrix4().makeTranslation(px3, b.h / 2, pz3), 0x6b5a44, 0.9);
+        roof.addBox(0.3, 0.22, 0.3, px3, 0.12, pz3, 0x7d6a50, 0, 0.9);
+      }
+
       // ---- shopfront awning on a street face
       const af = faces[Math.floor(r() * 4)];
       const arotY = Math.atan2(af.n.x, af.n.z);
@@ -351,8 +378,11 @@ export class Level {
             new THREE.Quaternion().setFromEuler(new THREE.Euler(0.32 * 0, arotY, 0)).multiply(
               new THREE.Quaternion().setFromEuler(new THREE.Euler(0.34, 0, 0))),
             new THREE.Vector3(1, 1, 1));
-          plaster.add(new THREE.BoxGeometry(sw * 0.98, 0.07, 1.5), m, col, 1);
+          plaster.add(new THREE.BoxGeometry(sw * 0.98, 0.07, 1.8), m, col, 1);
         }
+        // valance along the front edge
+        const vx = ax + af.n.x * 0.85, vz = az + af.n.z * 0.85;
+        plaster.addBox(3.4, 0.32, 0.06, vx, 2.52, vz, 0xe6dcc2, arotY, 1);
         // two timber poles
         for (const side of [-1, 1]) {
           const px2 = ax + af.t.x * side * 1.55 + af.n.x * 0.55;
@@ -481,9 +511,22 @@ export class Level {
       for (const [dx, dz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) {
         stone.addBox(0.14, 2.3, 0.14, x + Math.cos(rot) * dx - Math.sin(rot) * dz, 1.15, z + Math.sin(rot) * dx + Math.cos(rot) * dz, 0x6a5540, rot, 1);
       }
-      // striped canopy
-      roof.addBox(3.0, 0.12, 3.0, x, 2.4, z, i % 2 ? 0x9c4436 : 0x3f6b64, rot, 0.7);
-      roof.addBox(3.2, 0.1, 0.5, x, 2.5, z, 0xb08a4a, rot, 0.7);
+      // pitched striped canopy with a valance (sheet 04), built in the stall's own frame
+      const canA = i % 2 ? 0xa8433a : 0x2f7f86;
+      const canB = 0xe6dcc2;
+      const base = new THREE.Matrix4().compose(new THREE.Vector3(x, 2.55, z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0)), new THREE.Vector3(1, 1, 1));
+      const at = (lx, ly, lz, pitch) => base.clone().multiply(new THREE.Matrix4().compose(
+        new THREE.Vector3(lx, ly, lz),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, 0, 0)), new THREE.Vector3(1, 1, 1)));
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 4; k++) {
+          roof.add(new THREE.BoxGeometry(0.74, 0.07, 1.7),
+            at((k - 1.5) * 0.75, 0, side * 0.75, side * 0.32), k % 2 ? canA : canB, 1);
+        }
+      }
+      roof.add(new THREE.BoxGeometry(3.1, 0.1, 0.12), at(0, 0.26, 0, 0), 0xb08a4a, 0.7);   // ridge
+      roof.add(new THREE.BoxGeometry(3.0, 0.34, 0.07), at(0, -0.22, 1.55, 0), canA, 0.9);  // valance
       // counter
       plaster.addBox(2.4, 0.9, 1.2, x, 0.45, z + Math.cos(rot) * 0.8, 0x7d6144, rot, 0.6);
       this.addCollider(2.4, 0.9, 1.2, x, 0.45, z + Math.cos(rot) * 0.8);
@@ -541,21 +584,83 @@ export class Level {
     this.scene.add(wheel);
     this.animated.push((t) => { wheel.rotation.z = -t * 0.22; });
 
-    // waterfalls: three sheets of moving water down the dam face into the channel
-    const fallTex = this.tex.fall.clone(); fallTex.repeat.set(1.2, 2.2); fallTex.needsUpdate = true;
-    const fallMat = new THREE.MeshStandardMaterial({ map: fallTex, color: 0xd8f4ff, roughness: 0.3,
-      metalness: 0.15, transparent: true, opacity: 0.88, emissive: 0x2a6f80, emissiveIntensity: 0.55, side: THREE.DoubleSide });
+    // waterfalls: a lip, three scrolling sheets at different depths, an aerated
+    // base band and mist. A single flat sheet read as a painted rectangle.
+    const fallTop = 24.4;
+    const sheets = [];
     for (const fx of [-6.4, 0, 6.4]) {
-      const fall = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 24, 1, 1), fallMat);
-      fall.position.set(fx, 12.4, damZ + 6.3);
-      this.scene.add(fall);
-      const foam = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 4.5),
-        new THREE.MeshBasicMaterial({ color: 0xcdeef5, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+      // stone lip the water spills over, with the rounded water roll on top of it
+      stone.addBox(6.8, 0.6, 1.4, fx, fallTop, damZ + 6.7, 0x8a7d69, 0, 0.4);
+      const rollMat = new THREE.MeshStandardMaterial({ color: 0xdff8ff, roughness: 0.18, metalness: 0.1,
+        emissive: 0x2f7f92, emissiveIntensity: 0.5 });
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 6.4, 10), rollMat);
+      roll.rotation.z = Math.PI / 2;
+      roll.position.set(fx, fallTop + 0.28, damZ + 7.1);
+      this.scene.add(roll);
+
+      // three layers: body, sheen, streaks. different scroll speeds give it depth
+      const layer = (w, zOff, opacity, speed, rep, color, additive, height = 24.2, yc = 12.3) => {
+        const tex = this.tex.fall.clone();
+        tex.repeat.set(rep[0], rep[1]); tex.needsUpdate = true;
+        const mat = new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity,
+          blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, height), mat);
+        m.position.set(fx, yc, damZ + 6.3 + zOff);
+        this.scene.add(m);
+        sheets.push({ tex, speed });
+        return m;
+      };
+      layer(5.8, 0.00, 0.9, 0.42, [1.2, 2.0], 0x9fd8e8, false);
+      layer(5.2, 0.16, 0.5, 0.78, [1.6, 3.0], 0xcfeeff, true);
+      layer(4.4, 0.30, 0.42, 1.25, [2.2, 4.4], 0xe8fbff, true);
+
+      // aerated white band where it hits the channel
+      const aer = this.tex.fall.clone(); aer.repeat.set(2.4, 3.4); aer.needsUpdate = true;
+      const aerMat = new THREE.MeshBasicMaterial({ map: aer, color: 0xffffff, transparent: true,
+        opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const aerM = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 3.2), aerMat);
+      aerM.position.set(fx, 1.7, damZ + 6.5);
+      this.scene.add(aerM);
+      sheets.push({ tex: aer, speed: 1.9 });
+
+      // foam on the water surface
+      const foamTex = this.tex.fall.clone(); foamTex.repeat.set(2, 2); foamTex.needsUpdate = true;
+      const foam = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 5.0),
+        new THREE.MeshBasicMaterial({ map: foamTex, color: 0xdff6ff, transparent: true, opacity: 0.5,
+          blending: THREE.AdditiveBlending, depthWrite: false }));
       foam.rotation.x = -Math.PI / 2;
-      foam.position.set(fx, 0.2, damZ + 9.5);
+      foam.position.set(fx, 0.12, damZ + 9.8);
       this.scene.add(foam);
+      sheets.push({ tex: foamTex, speed: 0.25 });
+
+      // mist: soft billboards drifting up off the plunge pool
+      const puffs = [];
+      for (let i = 0; i < 7; i++) {
+        const mat = new THREE.SpriteMaterial({ map: this.tex.glow, color: 0xdff6ff, transparent: true,
+          opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false });
+        const sp = new THREE.Sprite(mat);
+        sp.position.set(fx + (Math.random() - 0.5) * 5.5, 0.6 + Math.random() * 3.4, damZ + 8 + Math.random() * 3);
+        const sc = 2.6 + Math.random() * 3.4;
+        sp.scale.set(sc, sc, 1);
+        sp.userData = { y0: sp.position.y, vy: 0.5 + Math.random() * 0.9, ph: Math.random() * 6.28, sc };
+        this.scene.add(sp);
+        puffs.push(sp);
+      }
+      this.animated.push((t, dt) => {
+        for (const sp of puffs) {
+          const d = sp.userData;
+          sp.position.y += d.vy * dt;
+          if (sp.position.y > 8.5) sp.position.y = 0.5;
+          const k = 0.1 + 0.1 * Math.sin(t * 0.8 + d.ph);
+          sp.material.opacity = Math.max(0.03, k);
+          const g = d.sc * (1 + 0.12 * Math.sin(t * 0.5 + d.ph));
+          sp.scale.set(g, g, 1);
+        }
+      });
     }
-    this.animated.push((t) => { fallTex.offset.y = -t * 0.55; });
+    this.animated.push((t) => {
+      for (const sh of sheets) sh.tex.offset.y = -t * sh.speed;
+    });
 
     // ---- palms around the plaza and along the streets
     const palmSpots = [];
@@ -569,18 +674,71 @@ export class Level {
       if (blocks.some(b => Math.abs(b.x - x) < b.w * 0.6 && Math.abs(b.z - z) < b.d * 0.6)) continue;
       palmSpots.push([x, z]);
     }
+    // a frond: a tapering strip that bends over under its own weight
+    const frondGeo = (len, w0, w1, droop) => {
+      const segs = 7, pos = [], idx = [], nor = [], uv = [];
+      let y = 0, z = 0, ang = 0.62;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs, halfW = w0 * (1 - t) + w1 * t;
+        pos.push(-halfW, y, z, halfW, y, z);
+        nor.push(0, 1, 0, 0, 1, 0);
+        uv.push(0, t, 1, t);
+        if (i < segs) {
+          const step = len / segs;
+          z += Math.cos(ang) * step; y += Math.sin(ang) * step; ang -= droop;
+        }
+      }
+      for (let i = 0; i < segs; i++) {
+        const a = i * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      return g;
+    };
+
     for (const [x, z] of palmSpots) {
-      const hgt = 5 + r() * 3.5;
-      const trunk = new THREE.CylinderGeometry(0.16, 0.26, hgt, 6);
-      plaster.add(trunk, new THREE.Matrix4().makeTranslation(x, hgt / 2, z), 0x6d5540, 0.5);
-      for (let f = 0; f < 7; f++) {
-        const ang = (f / 7) * Math.PI * 2 + r() * 0.3;
-        const frond = new THREE.PlaneGeometry(0.5, 2.6, 1, 3);
+      const hgt = 6 + r() * 4;
+      // curved trunk: short segments leaning more as they rise
+      const leanA = r() * Math.PI * 2, leanAmt = 0.5 + r() * 0.7;
+      const segs = 6;
+      let tx = x, tz = z, ty = 0;
+      for (let i = 0; i < segs; i++) {
+        const segH = hgt / segs;
+        const bend = (i / segs) * leanAmt;
+        const dx = Math.cos(leanA) * bend * segH * 0.5;
+        const dz = Math.sin(leanA) * bend * segH * 0.5;
+        const rad0 = 0.3 - i * 0.035, rad1 = 0.3 - (i + 1) * 0.035;
+        const g = new THREE.CylinderGeometry(rad1, rad0, segH, 6);
         const m = new THREE.Matrix4().compose(
-          new THREE.Vector3(x + Math.cos(ang) * 0.9, hgt + 0.2, z + Math.sin(ang) * 0.9),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(0.9 * Math.sin(ang), -ang, 0.9 * Math.cos(ang))),
+          new THREE.Vector3(tx + dx / 2, ty + segH / 2, tz + dz / 2),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(leanA) * bend * 0.25, 0, -Math.cos(leanA) * bend * 0.25)),
           new THREE.Vector3(1, 1, 1));
-        plaster.add(frond, m, 0x4f6b3a, 1);
+        plaster.add(g, m, i % 2 ? 0x6a523c : 0x775c42, 0.6);
+        tx += dx; tz += dz; ty += segH;
+      }
+      const crown = new THREE.Vector3(tx, ty, tz);
+      // crown of drooping fronds
+      const nf = 9;
+      for (let f = 0; f < nf; f++) {
+        const ang = (f / nf) * Math.PI * 2 + r() * 0.25;
+        const len = 2.2 + r() * 0.9;
+        const g = frondGeo(len, 0.28, 0.04, 0.3 + r() * 0.1);
+        const m = new THREE.Matrix4().compose(
+          crown,
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ang, 0)),
+          new THREE.Vector3(1, 1, 1));
+        plaster.add(g, m, f % 3 === 0 ? 0x55743e : 0x47622f, 1);
+      }
+      // a few dates under the crown
+      for (let d = 0; d < 4; d++) {
+        const da = r() * Math.PI * 2;
+        const g = new THREE.SphereGeometry(0.13, 5, 4);
+        plaster.add(g, new THREE.Matrix4().makeTranslation(
+          crown.x + Math.cos(da) * 0.34, crown.y - 0.35 - r() * 0.2, crown.z + Math.sin(da) * 0.34), 0xa8762f, 1);
       }
     }
 
