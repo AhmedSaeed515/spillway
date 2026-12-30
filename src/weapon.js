@@ -247,7 +247,7 @@ export class Weapon {
     this.ammo--;
     this.cool = 1 / this.S.fireRate;
     this.kickVel += this.S.kick;
-    player.recoilVel += 2.4;
+    player.recoilVel += 2.4 * (this.S.kick / 0.6);   // shotgun kicks harder and settles slower
     player.shake = Math.max(player.shake, 0.12);
     player.muzzleFlash = 1;
 

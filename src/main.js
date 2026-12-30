@@ -446,3 +446,44 @@ load().then(() => {
   enterMenu();
   loop();
 });
+
+// ---- ?diag=1: an on-screen readout for phone layout reports. Prints the CSS
+// viewport, the body classes and every control box, and names any two that
+// intersect, so a screenshot from a real device settles the layout question.
+if (/[?&]diag=1/.test(location.search)) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:6px;top:6px;z-index:99999;font:11px/1.4 ui-monospace,Menlo,monospace;' +
+    'color:#8dffb0;background:rgba(0,0,0,.82);padding:7px 9px;border:1px solid #8dffb0;border-radius:4px;' +
+    'white-space:pre;pointer-events:none;max-width:97vw';
+  document.body.appendChild(box);
+  const ids = ['t-fire', 't-jets', 't-line', 't-brake', 't-slide', 't-kick', 't-burst', 't-reload', 't-swap', 't-view', 't-aim'];
+  const tick = () => {
+    const boxes = {};
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el && el.getClientRects().length) {
+        const r = el.getBoundingClientRect();
+        boxes[id] = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+      }
+    }
+    const ammoEl = document.querySelector('#hud .ammo');
+    if (ammoEl) { const r = ammoEl.getBoundingClientRect(); boxes.ammo = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }
+    const hits = [];
+    const ks = Object.keys(boxes);
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+      const a = boxes[ks[i]], b = boxes[ks[j]];
+      const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (ox > 0 && oy > 0) hits.push(ks[i] + ' X ' + ks[j]);
+    }
+    const ammo = boxes.ammo ? boxes.ammo.x + ',' + boxes.ammo.y + ' ' + boxes.ammo.w + 'x' + boxes.ammo.h : 'n/a';
+    box.textContent = 'SPILLWAY diag\n' +
+      'viewport ' + innerWidth + 'x' + innerHeight + '  dpr ' + (devicePixelRatio || 1) + '\n' +
+      'body "' + document.body.className + '"\n' +
+      'controls ' + Object.keys(boxes).length + '  ammo ' + ammo + '\n' +
+      'overlaps: ' + (hits.length ? hits.join(', ') : 'none');
+  };
+  tick();
+  setInterval(tick, 500);
+  addEventListener('resize', tick);
+}

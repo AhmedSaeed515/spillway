@@ -97,6 +97,40 @@ export class Input {
     lookZone.addEventListener('pointerup', endLook);
     lookZone.addEventListener('pointercancel', endLook);
 
+    // the fire button doubles as an aim pad: the thumb that fires also turns the
+    // camera, so he never has to lift off to reach the look area. the pointer id
+    // is tracked so the stick thumb and this thumb never fight over one handler.
+    const fireEl = dom.querySelector('#t-fire');
+    if (fireEl) {
+      const FIRE_SENS = 0.62;   // finer than the look area: aiming, not whipping round
+      let fireId = null, fx = 0, fy = 0;
+      fireEl.addEventListener('pointerdown', (e) => {
+        if (!this.enabled) return;
+        e.preventDefault(); e.stopPropagation();
+        fireEl.classList.add('down');
+        this.touchBtn.fire = true;
+        fireId = e.pointerId; fx = e.clientX; fy = e.clientY;
+        try { fireEl.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      fireEl.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== fireId) return;
+        e.preventDefault();
+        const dx = e.clientX - fx, dy = e.clientY - fy;
+        fx = e.clientX; fy = e.clientY;
+        this.lookX += dx * 1.35 * FIRE_SENS;
+        this.lookY += dy * 1.35 * FIRE_SENS;
+      });
+      const fireUp = (e) => {
+        if (e.pointerId !== fireId) return;
+        fireId = null;
+        fireEl.classList.remove('down');
+        this.touchBtn.fire = false;
+      };
+      fireEl.addEventListener('pointerup', fireUp);
+      fireEl.addEventListener('pointercancel', fireUp);
+      fireEl.addEventListener('lostpointercapture', fireUp);
+    }
+
     const hold = (id, onDown, onUp) => {
       const el = dom.querySelector(id);
       if (!el) return;
@@ -107,7 +141,6 @@ export class Input {
       el.addEventListener('pointerleave', up);
     };
     this.touchBtn = {};
-    hold('#t-fire', () => this.touchBtn.fire = true, () => this.touchBtn.fire = false);
     hold('#t-jets', () => this.touchBtn.jets = true, () => this.touchBtn.jets = false);
     hold('#t-aim', () => this.touchBtn.ads = true, () => this.touchBtn.ads = false);
     hold('#t-line', () => this.tap('line'));

@@ -22,6 +22,7 @@ export class Player extends Actor {
     this.line = null;
     this.lineMesh = null;
     this.recoil = 0; this.recoilVel = 0;
+    this.fireZoom = 0;
     this.bob = 0; this.landDip = 0; this.shake = 0;
     this.adsAmt = 0;
     this.trailTimer = 0;
@@ -361,7 +362,11 @@ export class Player extends Actor {
     this.camera.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch + this.recoil * 0.04;
     this.camera.rotation.z = rollTarget;
-    this.camera.fov = THREE.MathUtils.lerp(78, 64, this.adsAmt);
+    // a small pull while the trigger is held, back to normal on release: enough
+    // to feel the shot, not a scope
+    this.fireZoom += ((inp.fire ? 1 : 0) - this.fireZoom) * Math.min(1, dt * 10);
+    this.camera.fov = THREE.MathUtils.lerp(78, 64, this.adsAmt) - this.fireZoom * 6;
+    this.camera.updateProjectionMatrix();
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     if (window.__camOverride) {   // debug frames only

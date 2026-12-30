@@ -34,9 +34,12 @@ export class HUD {
 
     const pct = Math.round(match.pct);
     e.nodePct.textContent = pct + '%';
-    if (match.contested) e.nodeState.textContent = 'CONTESTED';
-    else if (match.owner === 'us') e.nodeState.textContent = 'YOUR CREW HOLDS';
-    else if (match.owner === 'them') e.nodeState.textContent = 'THEY HOLD';
+    // the centre label always names the node. it used to read "THEY HOLD" when
+    // the enemy owned it, which sat next to the right-hand "THEY HOLD" score tag
+    // and read to a player as a duplicated, contradictory top bar.
+    if (match.contested) e.nodeState.textContent = 'NODE 09 · CONTESTED';
+    else if (match.owner === 'us') e.nodeState.textContent = 'NODE 09 · YOURS';
+    else if (match.owner === 'them') e.nodeState.textContent = 'NODE 09 · ENEMY';
     else e.nodeState.textContent = 'NODE 09 · NEUTRAL';
 
     e.fillUs.style.width = (match.owner === 'us' ? pct : match.owner === 'them' ? Math.max(0, 100 - pct) : 0) + '%';
@@ -54,6 +57,7 @@ export class HUD {
     if (e.reserve) e.reserve.textContent = weapon.reserve;
 
     e.cross.classList.toggle('ads', player.adsAmt > 0.5);
+    e.cross.classList.toggle('bloom', (player.recoil || 0) > 0.35);
     const cds = player.cd;
     const setAb = (node, ready, cdFrac, on) => {
       node.classList.toggle('ready', ready);

@@ -305,3 +305,34 @@ body.touch .ability-row{opacity:.95;margin-top:2px}
 #t-aim{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle,#39424a,#171c20);box-shadow:0 0 0 2px rgba(217,178,104,.85),0 2px 8px rgba(0,0,0,.6);display:grid;place-items:center;font:700 8px/1 var(--mono);letter-spacing:.1em;color:#f0e2c4}
 #t-aim::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;border:2px solid #d9b268}
 body.touch .alert{top:32%}
+
+/* ============ right rail: one bottom-anchored column ============
+   abilities on top, then the touch controls, then the ammo readout at the
+   bottom of the same flow. nothing is positioned by an offset from the top, so
+   a short viewport shrinks the column instead of stacking controls on the ammo. */
+#hud{z-index:26}
+.bottom-right{top:auto;bottom:calc(12px + var(--safe-b));gap:6px}
+body.touch .bottom-right{top:auto;bottom:calc(10px + var(--safe-b))}
+.ammo-block{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.ammo-block .ammo{font-size:clamp(18px,4.4vh,26px);line-height:1}
+.btn-cluster{position:static;right:auto;bottom:auto;display:none;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none;width:auto;height:auto}
+body.touch .btn-cluster{display:flex}
+.main-row{display:flex;align-items:flex-end;gap:clamp(5px,.9vh,9px);pointer-events:auto}
+.small-row{position:static;right:auto;bottom:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;
+  gap:clamp(4px,.7vh,8px);max-width:min(54vw,360px);pointer-events:auto}
+.tbtn.fire,.tbtn.jets,.tbtn.line,.tbtn.brake{position:static;right:auto;bottom:auto}
+.tbtn.fire{width:clamp(52px,12vh,78px);height:clamp(52px,12vh,78px)}
+.tbtn.jets,.tbtn.line{width:clamp(42px,9.6vh,60px);height:clamp(42px,9.6vh,60px)}
+.tbtn.brake{width:clamp(36px,8.2vh,52px);height:clamp(36px,8.2vh,52px)}
+.tbtn.sm{width:clamp(28px,7vh,44px);height:clamp(28px,7vh,44px);border-radius:50%;padding:0;
+  font-size:clamp(6px,1.1vh,8px);display:grid;place-items:center}
+.tbtn.sm img{width:100%;height:100%}
+body:not(.touch) .btn-cluster{display:none}
+#touch .btn-cluster{width:auto;height:auto}
+@media (orientation:portrait),(orientation:landscape){
+  .small-row{position:static;right:auto;bottom:auto}
+}
+
+/* crosshair bloom: opens with the kick, closes as it settles */
+.crosshair{transition:transform .09s ease-out}
+.crosshair.bloom{transform:translate(-50%,-50%) scale(1.45)}
