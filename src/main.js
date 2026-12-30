@@ -286,7 +286,7 @@ function loop() {
       const cz = 9;
       const cx = -2.6;
       ch.root.position.set(cx, 0.35, cz);
-      ch.root.rotation.y = menuAngle * 0.55;
+      ch.root.rotation.y = Math.PI + Math.sin(menuAngle * 0.5) * 0.45;   // face the camera on the menu
       ch.animate(dt, { speed: 0, onGround: true, jetting: false, sliding: false, aimPitch: 0 });
       const r = 4.3;
       const focus = new THREE.Vector3(cx, 1.05, cz);
