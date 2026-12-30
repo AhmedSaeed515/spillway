@@ -91,11 +91,14 @@ export class Level {
 
     // ---- ground
     const gTex = this.tex.ground.clone();
-    gTex.repeat.set(180, 180);
+    gTex.repeat.set(260, 260);
     gTex.needsUpdate = true;
+    const gBump = this.tex.bump.ground.clone();
+    gBump.repeat.set(260, 260);
+    gBump.needsUpdate = true;
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(1400, 1400, 1, 1),
-      new THREE.MeshStandardMaterial({ map: gTex, color: 0xffffff, roughness: 0.98, metalness: 0 }));
+      new THREE.MeshStandardMaterial({ map: gTex, bumpMap: gBump, bumpScale: 0.22, color: 0xffffff, roughness: 0.98, metalness: 0 }));
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
@@ -104,8 +107,11 @@ export class Level {
     const plazaTex = this.tex.stone.clone();
     plazaTex.repeat.set(6, 6);
     plazaTex.needsUpdate = true;
+    const plazaBump = this.tex.bump.stone.clone();
+    plazaBump.repeat.set(6, 6);
+    plazaBump.needsUpdate = true;
     const plaza = new THREE.Mesh(new THREE.CircleGeometry(16, 40),
-      new THREE.MeshStandardMaterial({ map: plazaTex, color: 0xb9a892, roughness: 0.9 }));
+      new THREE.MeshStandardMaterial({ map: plazaTex, bumpMap: plazaBump, bumpScale: 0.2, color: 0xcbb89f, roughness: 0.9 }));
     plaza.rotation.x = -Math.PI / 2;
     plaza.position.y = 0.02;
     plaza.receiveShadow = true;
@@ -113,16 +119,17 @@ export class Level {
 
     // ---- moat ring, spillway channel, bridges (sheet 05)
     const wTex2 = this.tex.water.clone(); wTex2.repeat.set(9, 9); wTex2.needsUpdate = true;
-    const waterMat = new THREE.MeshStandardMaterial({ color: 0x2a6f7a, roughness: 0.12, metalness: 0.55,
-      bumpMap: wTex2, bumpScale: 0.5, transparent: true, opacity: 0.9 });
+    const wBump2 = this.tex.waterBump.clone(); wBump2.repeat.set(9, 9); wBump2.needsUpdate = true;
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x9fd8dd, map: wTex2, roughness: 0.12, metalness: 0.42,
+      bumpMap: wBump2, bumpScale: 0.5, transparent: true, opacity: 0.92 });
     const moat = new THREE.Mesh(new THREE.RingGeometry(21, 26.5, 64, 1), waterMat);
     moat.rotation.x = -Math.PI / 2; moat.position.y = 0.06;
     this.scene.add(moat);
-    this.animated.push((t) => { wTex2.offset.set(t * 0.008, t * 0.005); });
+    this.animated.push((t) => { wTex2.offset.set(t * 0.008, t * 0.005); wBump2.offset.set(-t * 0.011, t * 0.007); });
 
     // curbs: two continuous stone lips around the moat
-    const curbMat = new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0xa89a82, roughness: 0.9, side: THREE.DoubleSide });
-    const curbMat2 = new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0xa89a82, roughness: 0.9, side: THREE.DoubleSide });
+    const curbMat = new THREE.MeshStandardMaterial({ map: this.tex.stone, bumpMap: this.tex.bump.stone, bumpScale: 0.12, color: 0xb5a68c, roughness: 0.9, side: THREE.DoubleSide });
+    const curbMat2 = new THREE.MeshStandardMaterial({ map: this.tex.stone, bumpMap: this.tex.bump.stone, bumpScale: 0.12, color: 0xb5a68c, roughness: 0.9, side: THREE.DoubleSide });
     for (const rad of [21, 26.5]) {
       const lip = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad + 0.12, 0.26, 64, 1, true), curbMat2);
       lip.position.y = 0.13; lip.receiveShadow = true;
@@ -136,9 +143,10 @@ export class Level {
 
     // spillway channel from the dam into the moat
     const chTex2 = this.tex.stone.clone(); chTex2.repeat.set(2, 10); chTex2.needsUpdate = true;
+    const chBump = this.tex.bump.stone.clone(); chBump.repeat.set(2, 10); chBump.needsUpdate = true;
     const chanW = 16, chanZ0 = -62, chanZ1 = -20;
     const channel = new THREE.Mesh(new THREE.PlaneGeometry(chanW, chanZ1 - chanZ0),
-      new THREE.MeshStandardMaterial({ map: chTex2, color: 0x5f5a52, roughness: 0.9 }));
+      new THREE.MeshStandardMaterial({ map: chTex2, bumpMap: chBump, bumpScale: 0.14, color: 0x6e685e, roughness: 0.9 }));
     channel.rotation.x = -Math.PI / 2;
     channel.position.set(0, 0.03, (chanZ0 + chanZ1) / 2);
     this.scene.add(channel);
@@ -217,13 +225,14 @@ export class Level {
 
     // ---- water behind the dam
     const wTex = this.tex.water.clone(); wTex.repeat.set(6, 6); wTex.needsUpdate = true;
+    const wBump = this.tex.waterBump.clone(); wBump.repeat.set(6, 6); wBump.needsUpdate = true;
     const water = new THREE.Mesh(new THREE.PlaneGeometry(300, 120, 1, 1),
-      new THREE.MeshStandardMaterial({ color: PALETTE.water, roughness: 0.16, metalness: 0.65,
-        bumpMap: wTex, bumpScale: 0.6, transparent: true, opacity: 0.94 }));
+      new THREE.MeshStandardMaterial({ color: 0x9fd8dd, map: wTex, roughness: 0.16, metalness: 0.42,
+        bumpMap: wBump, bumpScale: 0.6, transparent: true, opacity: 0.94 }));
     water.rotation.x = -Math.PI / 2;
     water.position.set(0, 14.5, damZ - 62);
     this.scene.add(water);
-    this.animated.push((t) => { wTex.offset.set(t * 0.006, t * 0.004); });
+    this.animated.push((t) => { wTex.offset.set(t * 0.006, t * 0.004); wBump.offset.set(-t * 0.009, t * 0.006); });
 
     // ---- town blocks: keep the middle plaza clear
     const blocks = [];
@@ -560,12 +569,12 @@ export class Level {
     }
     // round tower at the north corner of the wall
     const tw = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 5.0, 15, 16),
-      new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0x8d8070, roughness: 0.9 }));
+      new THREE.MeshStandardMaterial({ map: this.tex.stone, bumpMap: this.tex.bump.stone, bumpScale: 0.16, color: 0x9c8f7c, roughness: 0.9 }));
     tw.position.set(wallX, 7.5, 24); tw.castShadow = true; tw.receiveShadow = true;
     this.scene.add(tw);
     this.addCollider(9, 15, 9, wallX, 7.5, 24);
     const twRoof = new THREE.Mesh(new THREE.ConeGeometry(5.4, 4.6, 16),
-      new THREE.MeshStandardMaterial({ map: this.tex.roof, color: 0x8a4a30, roughness: 0.85 }));
+      new THREE.MeshStandardMaterial({ map: this.tex.roof, bumpMap: this.tex.bump.roof, bumpScale: 0.1, color: 0x9a5436, roughness: 0.85 }));
     twRoof.position.set(wallX, 17.3, 24); twRoof.castShadow = true;
     this.scene.add(twRoof);
     // arrow slits
@@ -818,7 +827,7 @@ export class Level {
 
     // curbs join the stone batch
     if (!curb.empty) {
-      const curbMesh = new THREE.Mesh(curb.build(), new THREE.MeshStandardMaterial({ map: this.tex.stone, vertexColors: true, roughness: 0.92 }));
+      const curbMesh = new THREE.Mesh(curb.build(), new THREE.MeshStandardMaterial({ map: this.tex.stone, bumpMap: this.tex.bump.stone, bumpScale: 0.12, vertexColors: true, roughness: 0.92 }));
       curbMesh.receiveShadow = true; curbMesh.castShadow = true;
       this.scene.add(curbMesh);
     }
@@ -832,11 +841,13 @@ export class Level {
       return m;
     };
     const plasterTex = this.tex.plaster;
-    mkMesh(plaster, new THREE.MeshStandardMaterial({ map: plasterTex, vertexColors: true, roughness: 0.92 }));
-    mkMesh(roof, new THREE.MeshStandardMaterial({ map: this.tex.roof, vertexColors: true, roughness: 0.85 }));
-    mkMesh(stone, new THREE.MeshStandardMaterial({ map: this.tex.stone, vertexColors: true, roughness: 0.95 }));
+    mkMesh(plaster, new THREE.MeshStandardMaterial({ map: plasterTex, bumpMap: this.tex.bump.plaster, bumpScale: 0.16, vertexColors: true, roughness: 0.92 }));
+    mkMesh(roof, new THREE.MeshStandardMaterial({ map: this.tex.roof, bumpMap: this.tex.bump.roof, bumpScale: 0.12, vertexColors: true, roughness: 0.85 }));
+    mkMesh(stone, new THREE.MeshStandardMaterial({ map: this.tex.stone, bumpMap: this.tex.bump.stone, bumpScale: 0.14, vertexColors: true, roughness: 0.95 }));
     mkMesh(glass, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false);
-    mkMesh(timber, new THREE.MeshStandardMaterial({ map: plasterTex, vertexColors: true, roughness: 0.95 }));
+    // timber gets its own plank map now: every crate, balcony and door surround used
+    // to be textured with the plaster, which is why wood read as pale stone
+    mkMesh(timber, new THREE.MeshStandardMaterial({ map: this.tex.wood, bumpMap: this.tex.bump.wood, bumpScale: 0.1, vertexColors: true, roughness: 0.95 }));
     mkMesh(awnA, new THREE.MeshStandardMaterial({ map: this.tex.canopyA, vertexColors: true, roughness: 0.9 }));
     mkMesh(awnB, new THREE.MeshStandardMaterial({ map: this.tex.canopyB, vertexColors: true, roughness: 0.9 }));
 
@@ -849,7 +860,7 @@ export class Level {
     const R = CONFIG.nodeRadius + 1.6;
     const brass = new THREE.MeshStandardMaterial({ color: 0x8f6f38, roughness: 0.55, metalness: 0.28 });
     const darkMetal = new THREE.MeshStandardMaterial({ color: 0x454b52, roughness: 0.62, metalness: 0.22 });
-    const stoneMat = new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0x9c8f7c, roughness: 0.85 });
+    const stoneMat = new THREE.MeshStandardMaterial({ map: this.tex.stone, bumpMap: this.tex.bump.stone, bumpScale: 0.12, color: 0xada08b, roughness: 0.85 });
     const hazard = new THREE.MeshStandardMaterial({ color: 0xb08a2c, roughness: 0.75, metalness: 0.15 });
 
     // stepped platform: three discs, brass rims
@@ -966,20 +977,29 @@ export class Level {
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
         top: { value: new THREE.Color(PALETTE.skyTop) },
+        upper: { value: new THREE.Color(PALETTE.skyUpper) },
+        mid: { value: new THREE.Color(PALETTE.skyMid) },
         horizon: { value: new THREE.Color(PALETTE.skyHorizon) },
         sunDir: { value: new THREE.Vector3(-0.55, 0.24, -0.8).normalize() },
       },
       vertexShader: `varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
-        uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; varying vec3 vW;
+        uniform vec3 top; uniform vec3 upper; uniform vec3 mid; uniform vec3 horizon;
+        uniform vec3 sunDir; varying vec3 vW;
         void main(){
           vec3 d = normalize(vW);
-          float h = clamp(d.y*1.15+0.06, 0.0, 1.0);
-          vec3 c = mix(horizon, top, pow(h,0.62));
-          float s = pow(max(dot(d, normalize(sunDir)),0.0), 12.0);
-          c += vec3(1.0,0.72,0.42) * s * 0.55;
-          float band = smoothstep(0.16,0.0,abs(d.y-0.02));
-          c += vec3(1.0,0.62,0.34) * band * 0.22;
+          float y = clamp(d.y, 0.0, 1.0);
+          // four bands, the same ramp the reference sky uses: pale cream at the
+          // horizon, then orange, then mauve, then a deep blue zenith. the pale
+          // horizon is what the fog colour is matched to.
+          vec3 c = horizon;
+          c = mix(c, mid,   smoothstep(0.00, 0.26, y));
+          c = mix(c, upper, smoothstep(0.24, 0.55, y));
+          c = mix(c, top,   smoothstep(0.52, 0.95, y));
+          float s = pow(max(dot(d, normalize(sunDir)),0.0), 16.0);
+          c += vec3(1.0,0.72,0.42) * s * 0.40;
+          float band = smoothstep(0.14,0.0,abs(d.y-0.015));
+          c += vec3(1.0,0.66,0.38) * band * 0.12;
           gl_FragColor = vec4(c,1.0);
         }`,
     });

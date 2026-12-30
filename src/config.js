@@ -64,15 +64,17 @@ export const CONFIG = {
   maxVertical: 12,
   // world
   worldSize: 148,
-  fogNear: 42,
+  fogNear: 55,
   fogFar: 260,
 };
 
 export const PALETTE = {
-  skyTop: 0x35576f,
-  skyHorizon: 0xefae7c,
+  skyTop: 0x536f8a,
+  skyUpper: 0xa88b86,
+  skyMid: 0xe5a16a,
+  skyHorizon: 0xfadcb9,
   sun: 0xffd2a1,
-  fog: 0xc99b74,
+  fog: 0xd8ab82,
   sand: 0xc19a6b,
   plaster: [0xe2cfad, 0xd3b487, 0xcbae88, 0xdcc09a, 0xb89a76],
   roof: [0xffe9c8, 0xf7d9a8, 0xfff2dc, 0xeccd9e],
