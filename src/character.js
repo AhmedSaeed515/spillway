@@ -25,8 +25,8 @@ function flameTexture() {
 }
 
 export const TEAMS = {
-  us: { main: 0x1e8fa0, mainDark: 0x145f6b, gold: 0xd8a53c, visor: 0x4fe8ff, jet: 0x7ff2ff, cloth: 0x2a4c52 },
-  them: { main: 0x8e2f24, mainDark: 0x5c1d16, gold: 0xc98f30, visor: 0xff9a4a, jet: 0xffa855, cloth: 0x4a2420 },
+  us: { main: 0x1e8fa0, mainDark: 0x145f6b, gold: 0xd8a53c, visor: 0x4fe8ff, jet: 0x2fe0ff, cloth: 0x2a4c52 },
+  them: { main: 0x8e2f24, mainDark: 0x5c1d16, gold: 0xc98f30, visor: 0xff9a4a, jet: 0xff8a2a, cloth: 0x4a2420 },
 };
 
 export class Character {
@@ -97,7 +97,7 @@ export class Character {
       this.root.add(n);
       this.nozzles.push(n);
 
-      // two billboard layers: a bright core and a wider halo
+      // a bright core plus a short trail of two smaller, fainter sprites
       const sprite = (size, opacity) => {
         const m = new THREE.SpriteMaterial({
           map: flameTexture(), color: c.jet, opacity,
@@ -109,7 +109,11 @@ export class Character {
         this.root.add(sp);
         return sp;
       };
-      this.flames.push({ core: sprite(0.34, 0.95), halo: sprite(0.78, 0.5) });
+      this.flames.push([
+        { sp: sprite(0.16, 0.95), size: 0.16, off: 0.0, op: 0.95 },
+        { sp: sprite(0.22, 0.5), size: 0.22, off: 0.16, op: 0.5 },
+        { sp: sprite(0.16, 0.28), size: 0.16, off: 0.32, op: 0.28 },
+      ]);
     }
 
     // visor glow over the face
@@ -159,22 +163,22 @@ export class Character {
 
     // jets
     const on = this.jetAmt > 0.06;
-    if (!this._wp) this._wp = new THREE.Vector3();
+    if (!this._wp) { this._wp = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._d = new THREE.Vector3(); }
+    this.root.getWorldQuaternion(this._q);
+    // exhaust direction in world space: down and back, never from a bone
+    this._d.set(0, -1, -0.5).normalize().applyQuaternion(this._q);
     for (let i = 0; i < this.flames.length; i++) {
-      const f = this.flames[i];
       const w = this.thrusters[i].getWorldPosition(this._wp);
-      const local = this.root.worldToLocal(w.clone());
-      this.nozzles[i].position.copy(local);
-      const fl = 0.85 + Math.random() * 0.3;
-      const k = this.jetAmt;
-      f.core.position.copy(local);
-      f.halo.position.copy(local);
-      f.core.visible = f.halo.visible = on;
-      if (on) {
-        f.core.scale.set(0.3 * k * fl, 0.42 * k * fl, 1);
-        f.halo.scale.set(0.68 * k * (0.9 + Math.random() * 0.25), 0.8 * k * (0.9 + Math.random() * 0.25), 1);
-        f.core.material.opacity = 0.75 + Math.random() * 0.25;
-        f.halo.material.opacity = 0.32 + Math.random() * 0.16;
+      this.nozzles[i].position.copy(this.root.worldToLocal(w.clone()));
+      for (const p of this.flames[i]) {
+        const at = w.clone().addScaledVector(this._d, p.off * this.jetAmt);
+        p.sp.position.copy(this.root.worldToLocal(at));
+        p.sp.visible = on;
+        if (on) {
+          const fl = 0.88 + Math.random() * 0.24;
+          p.sp.scale.set(p.size * this.jetAmt * fl, p.size * this.jetAmt * fl * 1.25, 1);
+          p.sp.material.opacity = p.op * (0.85 + Math.random() * 0.3);
+        }
       }
     }
     this.visor.material.opacity = 0.55 + Math.sin(this.t * 2.3) * 0.12 + this.jetAmt * 0.2;
