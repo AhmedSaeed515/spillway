@@ -22,7 +22,7 @@ export class Character {
       steel: mat(0x424a52, 0.66, 0.25),
       cloth: mat(c.cloth, 0.9, 0.05),
       visor: new THREE.MeshBasicMaterial({ color: c.visor, toneMapped: false }),
-      jet: new THREE.MeshBasicMaterial({ color: c.jet, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+      jet: new THREE.MeshBasicMaterial({ color: c.jet, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
     };
 
     const box = (w, h, d, x, y, z, material, parent) => {
@@ -35,11 +35,16 @@ export class Character {
 
     this.root = new THREE.Group();      // at the feet
     this.body = new THREE.Group();      // bobs and leans
-    this.root.add(this.body);
+    // the rig is modelled facing +z, the game faces -z at yaw 0, so the body is
+    // turned once here: the camera then sits behind him and sees his back
+    this.flip = new THREE.Group();
+    this.flip.rotation.y = Math.PI;
+    this.root.add(this.flip);
+    this.flip.add(this.body);
 
     // pelvis + torso
     box(0.42, 0.22, 0.28, 0, 1.0, 0, this.mats.dark, this.body);
-    box(0.58, 0.52, 0.34, 0, 1.34, 0, this.mats.main, this.body);          // chest
+    box(0.54, 0.52, 0.32, 0, 1.34, 0, this.mats.main, this.body);          // chest
     box(0.5, 0.3, 0.1, 0, 1.4, 0.2, this.mats.gold, this.body);            // chest plate
     box(0.16, 0.16, 0.06, 0, 1.4, 0.26, this.mats.visor, this.body);       // core light
     box(0.62, 0.07, 0.36, 0, 1.1, 0, this.mats.gold, this.body);           // belt
@@ -47,18 +52,19 @@ export class Character {
 
     // head
     this.head = new THREE.Group();
-    this.head.position.set(0, 1.7, 0);
+    this.head.position.set(0, 1.74, 0);
     this.body.add(this.head);
-    box(0.3, 0.3, 0.3, 0, 0.12, 0, this.mats.main, this.head);
+    box(0.28, 0.28, 0.28, 0, 0.12, 0, this.mats.main, this.head);
+    box(0.14, 0.08, 0.14, 0, -0.03, 0, this.mats.dark, this.head);   // neck
     box(0.32, 0.1, 0.06, 0, 0.12, 0.16, this.mats.visor, this.head);       // visor band
     box(0.34, 0.06, 0.3, 0, 0.27, 0, this.mats.gold, this.head);           // crest
     box(0.1, 0.1, 0.1, 0, 0.02, 0.14, this.mats.steel, this.head);         // chin guard
 
     // pauldrons
     for (const s of [-1, 1]) {
-      const p = box(0.28, 0.24, 0.34, s * 0.42, 1.5, 0, this.mats.main, this.body);
+      const p = box(0.24, 0.2, 0.3, s * 0.38, 1.5, 0, this.mats.main, this.body);
       p.rotation.z = s * 0.18;
-      box(0.3, 0.06, 0.36, s * 0.42, 1.6, 0, this.mats.gold, this.body);
+      box(0.26, 0.05, 0.32, s * 0.38, 1.59, 0, this.mats.gold, this.body);
     }
 
     // arms: shoulder pivot -> upper -> elbow pivot -> forearm + gauntlet
@@ -107,9 +113,10 @@ export class Character {
       n.castShadow = true;
       this.pack.add(n);
       this.nozzles.push(n);
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.7, 8), this.mats.jet);
-      f.position.set(s * 0.17, -0.72, -0.02);
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1.15, 8), this.mats.jet);
+      f.position.set(s * 0.19, -0.95, -0.02);
       f.rotation.x = Math.PI;
+      f.rotation.z = s * 0.16;
       f.visible = false;
       this.pack.add(f);
       this.flames.push(f);
@@ -202,13 +209,13 @@ export class Character {
     }
 
     // jet plumes
-    const on = this.jetAmt > 0.12;
+    const on = this.jetAmt > 0.06;
     for (const f of this.flames) {
       f.visible = on;
       if (on) {
         const k = this.jetAmt * (0.75 + Math.random() * 0.45);
         f.scale.set(0.9 + Math.random() * 0.3, k * 1.5, 0.9 + Math.random() * 0.3);
-        f.material.opacity = 0.5 + this.jetAmt * 0.45;
+        f.material.opacity = 0.55 + this.jetAmt * 0.45;
       }
     }
   }
