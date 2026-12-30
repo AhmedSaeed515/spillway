@@ -45,7 +45,7 @@ viewScene.add(viewSun);
 // a cool rim from behind the subject so the crews read against the buildings.
 // the ground half of the hemisphere is the channel water's teal, not sand: the
 // bounce off the water is what stops the shade going grey.
-const hemi = new THREE.HemisphereLight(0xffe6c4, 0x3f6a66, 0.92);
+const hemi = new THREE.HemisphereLight(0xffe6c4, 0x3f6a66, 1.15);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffc07a, 2.6);
 sun.position.set(-64, 30, -30);
