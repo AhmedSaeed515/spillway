@@ -92,6 +92,8 @@ const PAL = {
   metal: new THREE.Color(0x5f6b77),      // rifle: lifted a couple of values off the gloves
   metalSheen: new THREE.Color(0xa8b8c4),
   dark: new THREE.Color(0x0a1013),       // under-suit
+  soft: new THREE.Color(0x162024),       // matte soft kit, a lift off the under-suit
+  leather: new THREE.Color(0x2b2018),    // straps and buckles
   visor: new THREE.Color(0xd8fbff),
 };
 // team one is blue, team two is red: the armour plate carries the team hue,
@@ -210,6 +212,34 @@ function colourise(pos, nrm, team) {
   const n = pos.length / 3;
   const col = new Float32Array(n * 3);
   const c = new THREE.Color();
+  // spatial hash, used to tell the thin wire of the knee strap from the sheet of
+  // cloth hanging beside it: a wire vertex has a handful of neighbours, a sheet
+  // has dozens
+  const CELL = 0.03, grid = new Map();
+  for (let i = 0; i < n; i++) {
+    const k = Math.floor(pos[i * 3] / CELL) + '|' + Math.floor(pos[i * 3 + 1] / CELL) + '|' + Math.floor(pos[i * 3 + 2] / CELL);
+    let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(i);
+  }
+  // a wire is a tube: within a couple of centimetres there is surface facing the
+  // other way. A sheet or a plate never has that, only its own front side.
+  const neighbourCount = (i) => {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    const nx = nrm[i * 3], ny = nrm[i * 3 + 1], nz = nrm[i * 3 + 2];
+    const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL), gz = Math.floor(z / CELL);
+    let best = 1;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const a = grid.get((gx + dx) + '|' + (gy + dy) + '|' + (gz + dz));
+      if (!a) continue;
+      for (const j of a) {
+        if (j === i) continue;
+        const ddx = pos[j * 3] - x, ddy = pos[j * 3 + 1] - y, ddz = pos[j * 3 + 2] - z;
+        if (ddx * ddx + ddy * ddy + ddz * ddz > 0.000625) continue;
+        const d = nx * nrm[j * 3] + ny * nrm[j * 3 + 1] + nz * nrm[j * 3 + 2];
+        if (d < best) best = d;
+      }
+    }
+    return best < -0.4 ? 1 : 0;   // 1 = tube, 0 = sheet
+  };
   const T = TEAM[team === 'them' ? 'them' : 'us'];
   const plate = T.plate, plateDark = T.plateDark, cloth = T.cloth, clothLight = T.clothLight, accent = T.accent;
   for (let i = 0; i < n; i++) {
@@ -255,6 +285,24 @@ function colourise(pos, nrm, team) {
     c.lerp(PAL.metalSheen, rifle * Math.max(0, ny) * 0.55);
 
     c.lerp(PAL.dark, Math.max(legs * 0.75, core * 0.8) * (1 - wing) * (1 - head) * (1 - rifle * 0.6));
+
+    // kit on the right knee: the hanging tab reads as soft cloth, the loop around
+    // it as a leather strap. Same geometry, only the material changes.
+    const nearKnee = smooth(x, 0.00, 0.03) * smooth(y, 0.34, 0.40) * (1 - smooth(y, 0.99, 1.04)) * (1 - smooth(ax, 0.30, 0.36));
+    if (nearKnee > 0.05) {
+      const wire = neighbourCount(i) * nearKnee;
+      const sheet = (1 - wire) * nearKnee * smooth(z, 0.09, 0.13);
+      c.lerp(PAL.soft, sheet * 0.92);
+      c.lerp(PAL.leather, wire * 0.92);
+    }
+    // the strap loop wraps behind the knee, where the sheet mask does not reach,
+    // so catch it on its own: a wire has a handful of neighbours, nothing else
+    // in that patch of leg does
+    const loopZone = smooth(x, 0.00, 0.03) * smooth(y, 0.50, 0.56) * (1 - smooth(y, 0.92, 0.98)) * (1 - smooth(ax, 0.30, 0.36));
+    if (loopZone > 0.05) {
+      const wire2 = neighbourCount(i) * loopZone;
+      c.lerp(PAL.leather, wire2 * 0.92);
+    }
 
     // --- team colour on accents only: visor, shoulder caps, spine stripe
     const shoulder = smooth(ax, 0.20, 0.26) * (1 - smooth(ax, 0.34, 0.40)) * smooth(y, 1.28, 1.34) * (1 - smooth(y, 1.46, 1.52));
