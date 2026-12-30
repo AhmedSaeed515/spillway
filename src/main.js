@@ -10,6 +10,7 @@ import { Match } from './match.js';
 import { HUD } from './hud.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
+import { loadBody } from './body.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#c');
@@ -66,6 +67,7 @@ const steps = [
   ['carving the town', () => { texRef.level = new Level(scene, texRef.tex); }],
   ['hanging the lights', () => { scene.environment = null; }],
   ['arming the rifle', () => { texRef.fx = new Effects(scene, texRef.tex.glow); }],
+  ['unpacking the pilot', async () => { await loadBody(); }],
   ['waking the crews', () => { texRef.player = new Player(scene, camera); texRef.weapon = new Weapon(camera, texRef.fx, viewScene, viewCam); }],
   ['compiling shaders', () => { renderer.compile(scene, camera); }],
 ];
@@ -79,7 +81,7 @@ async function load() {
     boot.fill.style.width = pct0 + '%';
     boot.pct.textContent = pct0 + '%';
     await new Promise(r => requestAnimationFrame(() => setTimeout(r, 90)));
-    fn();
+    await fn();
     await new Promise(r => requestAnimationFrame(r));
     const pct = Math.round(((i + 1) / steps.length) * 100);
     boot.fill.style.width = pct + '%';
