@@ -100,6 +100,66 @@ const ACCENT = { us: new THREE.Color(0x4fe8ff), them: new THREE.Color(0xff7a34) 
 // boots at y=0, 1.8 m to the top of the head (wings go higher, that is fine)
 export const BODY_SCALE = 0.994;
 
+// the rifle is welded into the body shell. Cut it out: any triangle whose
+// centroid sits inside the rifle box and away from the hands goes. The hands
+// are kept by distance to the hand segments, because the fingers wrap the grip.
+const RIFLE_BOX = { z: 0.20, y0: 0.20, y1: 1.46, ax: 0.44 };
+const HAND_SEGS = [
+  [[-0.21, 1.10, 0.26], [-0.19, 1.06, 0.36]],
+  [[-0.26, 1.22, 0.10], [-0.21, 1.10, 0.26]],
+  [[0.21, 1.10, 0.26], [0.19, 1.06, 0.36]],
+  [[0.26, 1.22, 0.10], [0.21, 1.10, 0.26]],
+];
+function segDist3(p, a, b) {
+  const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+  const apx = p[0] - a[0], apy = p[1] - a[1], apz = p[2] - a[2];
+  const l2 = abx * abx + aby * aby + abz * abz || 1e-9;
+  let t = (apx * abx + apy * aby + apz * abz) / l2;
+  t = Math.max(0, Math.min(1, t));
+  const dx = apx - abx * t, dy = apy - aby * t, dz = apz - abz * t;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+export function cutRifle(positions, indices, keepRadius = 0.125) {
+  const keep = [];
+  let cut = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+    const cx = (positions[a * 3] + positions[b * 3] + positions[c * 3]) / 3;
+    const cy = (positions[a * 3 + 1] + positions[b * 3 + 1] + positions[c * 3 + 1]) / 3;
+    const cz = (positions[a * 3 + 2] + positions[b * 3 + 2] + positions[c * 3 + 2]) / 3;
+    let drop = false;
+    if (cz > RIFLE_BOX.z && cy > RIFLE_BOX.y0 && cy < RIFLE_BOX.y1 && Math.abs(cx) < RIFLE_BOX.ax) {
+      let near = 1e9;
+      for (const [p0, p1] of HAND_SEGS) near = Math.min(near, segDist3([cx, cy, cz], p0, p1));
+      if (near > keepRadius) drop = true;
+    }
+    if (drop) cut++;
+    else keep.push(a, b, c);
+  }
+  return { indices: dropSmallPieces(positions, new Uint32Array(keep), 400), cutTris: cut };
+}
+
+// after the cut, anything that is not part of the main shell is leftover gun
+function dropSmallPieces(positions, indices, minTris) {
+  const n = positions.length / 3;
+  const par = new Int32Array(n);
+  for (let i = 0; i < n; i++) par[i] = i;
+  const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = find(indices[t]), b = find(indices[t + 1]), c = find(indices[t + 2]);
+    par[a] = b; par[b] = c;
+  }
+  const tris = new Map();
+  for (let t = 0; t < indices.length; t += 3) tris.set(find(indices[t]), (tris.get(find(indices[t])) || 0) + 1);
+  const keep = new Uint32Array(indices.length);
+  let w = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    if ((tris.get(find(indices[t])) || 0) >= minTris) { keep[w++] = indices[t]; keep[w++] = indices[t + 1]; keep[w++] = indices[t + 2]; }
+  }
+  return keep.subarray(0, w);
+}
+
 export function buildBody(glb, team) {
   let { positions, indices } = weld(glb.positions, glb.indices);
   ({ positions, indices } = dropSpecks(positions, indices));
@@ -108,7 +168,10 @@ export function buildBody(glb, team) {
     positions[i + 1] = (positions[i + 1] + 1.0) * BODY_SCALE;
     positions[i + 2] *= BODY_SCALE;
   }
+  const cutRes = cutRifle(positions, indices);
+  indices = cutRes.indices;
   const geo = new THREE.BufferGeometry();
+  geo.userData.cutTris = cutRes.cutTris;
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
