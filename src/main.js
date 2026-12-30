@@ -94,6 +94,7 @@ async function load() {
 
 // ---- world objects
 let level, fx, player, weapon, match, hud, input, audio;
+let menuCamSpot = null;
 let state = 'boot';   // boot | menu | play | end | paused
 let menuAngle = 0;
 let paused = false;
@@ -121,6 +122,7 @@ function setupAfterLoad() {
   $('#btn-again').addEventListener('click', () => { hud.hideEnd(); startMatch(); });
   $('#btn-menu').addEventListener('click', () => { hud.hideEnd(); enterMenu(); });
   $('#btn-help').addEventListener('click', () => { $('#help').classList.remove('hidden'); });
+  $('#btn-view').addEventListener('click', () => toggleView());
   $('#btn-help-close').addEventListener('click', () => { $('#help').classList.add('hidden'); });
   $('#btn-quality').addEventListener('click', (e) => {
     quality.shadows = !quality.shadows;
@@ -140,7 +142,7 @@ function setupAfterLoad() {
   window.__game = {
     start: () => startMatch(),
     state: () => state,
-    player, weapon, match, camera, scene, level,
+    player, weapon, match, camera, scene, level, input,
     pose(opts = {}) {
       if (opts.pos) player.pos.set(opts.pos[0], opts.pos[1], opts.pos[2]);
       if (opts.yaw !== undefined) player.yaw = opts.yaw;
@@ -173,7 +175,7 @@ function renderFrame() {
   renderer.clear();
   renderer.render(scene, camera);
   if (weapon) {
-    weapon.group.visible = state === 'play' || state === 'end';
+    weapon.group.visible = (state === 'play' || state === 'end') && player && !player.thirdPerson;
     if (weapon.group.visible) {
       viewCam.fov = camera.fov;
       viewCam.aspect = camera.aspect;
@@ -182,6 +184,15 @@ function renderFrame() {
       renderer.render(viewScene, viewCam);
     }
   }
+}
+
+function toggleView() {
+  if (!player) return;
+  player.thirdPerson = !player.thirdPerson;
+  player.camPos = null;
+  const b = $('#btn-view');
+  if (b) b.textContent = 'VIEW: ' + (player.thirdPerson ? 'THIRD' : 'FIRST');
+  hud && hud.alert(player.thirdPerson ? 'THIRD PERSON' : 'FIRST PERSON', 1.2);
 }
 
 function enterMenu() {
@@ -269,10 +280,36 @@ function loop() {
 
   if (state === 'menu' || state === 'paused') {
     menuAngle += dt * 0.06;
-    const r = 54;
-    camera.position.set(Math.cos(menuAngle) * r, 25 + Math.sin(menuAngle * 0.7) * 3, Math.sin(menuAngle) * r);
-    camera.lookAt(0, 7, 0);
-    camera.fov = 62; camera.updateProjectionMatrix();
+    if (player) {
+      const ch = player.character;
+      ch.root.visible = true;
+      const cz = 9;
+      const cx = -2.6;
+      ch.root.position.set(cx, 0.35, cz);
+      ch.root.rotation.y = menuAngle * 0.55;
+      ch.animate(dt, { speed: 0, onGround: true, jetting: false, sliding: false, aimPitch: 0 });
+      const r = 4.3;
+      const focus = new THREE.Vector3(cx, 1.05, cz);
+      const spotAt = a => new THREE.Vector3(cx + Math.sin(a) * r, 2.05, cz + Math.cos(a) * r);
+      const clear = (sp) => {
+        const dir = sp.clone().sub(focus); const len = dir.length(); dir.normalize();
+        return !level.raycast(focus, dir, len - 0.25);
+      };
+      if (!menuCamSpot || !clear(menuCamSpot)) {
+        for (let i = 0; i < 8; i++) {
+          const sp = spotAt(menuAngle * 0.12 + i * Math.PI / 4);
+          if (clear(sp)) { menuCamSpot = sp; break; }
+        }
+      }
+      if (window.__menuCamOverride) camera.position.set(...window.__menuCamOverride);
+      else camera.position.copy(menuCamSpot || spotAt(menuAngle * 0.12));
+      camera.lookAt(window.__menuLook ? new THREE.Vector3(...window.__menuLook) : focus);
+    } else {
+      const r = 54;
+      camera.position.set(Math.cos(menuAngle) * r, 25 + Math.sin(menuAngle * 0.7) * 3, Math.sin(menuAngle) * r);
+      camera.lookAt(0, 7, 0);
+    }
+    camera.fov = 52; camera.updateProjectionMatrix();
     level && level.update(t, dt);
     fx && fx.update(dt);
     if (dust) dust.rotation.y = t * 0.006;
@@ -285,6 +322,7 @@ function loop() {
     input.apply(player);
     player.look(player.input.lookX, player.input.lookY, input.sens);
     // one-shot abilities
+    if (player.input.view) toggleView();
     if (player.input.line) player.tryLine(level, match.actors, t);
     if (player.input.kick) {
       const hit = player.doKick(match.actors, t);

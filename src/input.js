@@ -116,6 +116,7 @@ export class Input {
     hold('#t-kick', () => this.tap('kick'));
     hold('#t-burst', () => this.tap('burst'));
     hold('#t-reload', () => this.tap('reload'));
+    hold('#t-view', () => this.tap('view'));
   }
 
   tap(name) {
@@ -149,6 +150,7 @@ export class Input {
     p.burst = k.has('KeyX') || this.hasTap('burst');
     p.reload = k.has('KeyR') || this.hasTap('reload');
     p.line = k.has('KeyE') || this.hasTap('line');
+    p.view = k.has('KeyV') || this.hasTap('view');
     this.taps = [];
   }
 

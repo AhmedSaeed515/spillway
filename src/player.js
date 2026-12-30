@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG, PALETTE } from './config.js';
 import { Actor } from './actor.js';
+import { Character } from './character.js';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -16,7 +17,7 @@ export class Player extends Actor {
     this.fuel = CONFIG.jetFuel;
     this.fuelDelay = 0;
     this.slideT = 0; this.slideDir = new THREE.Vector3();
-    this.brakeT = 0; this.brakeDashArmed = false;
+    this.brakeT = 0; this.brakeDashArmed = false; this.jetWasOn = false;
     this.cd = { brake: 0, slide: 0, kick: 0, burst: 0, line: 0 };
     this.line = null;
     this.lineMesh = null;
@@ -28,6 +29,10 @@ export class Player extends Actor {
     this.hitFlash = 0;
     this.spawn = new THREE.Vector3(0, 0, 22);
     this.deadCamT = 0;
+    this.thirdPerson = true;
+    this.character = new Character('us');
+    this.scene.add(this.character.root);
+    this.camPos = null;
     this.buildLineMesh();
   }
 
@@ -201,6 +206,8 @@ export class Player extends Actor {
     let jetting = false;
     if (inp.jets && this.fuel > 0.5 && this.brakeT <= 0) {
       jetting = true;
+      // a short punch on ignition, then a climb that saturates fast
+      if (!this.jetWasOn) this.vel.y = Math.max(this.vel.y, CONFIG.jetPop);
       const rise = Math.max(0, this.vel.y);
       const falloff = 1 - Math.min(1, rise / CONFIG.jetMaxRise) * 0.75;
       this.vel.y += CONFIG.jetThrust * falloff * dt;
@@ -209,17 +216,23 @@ export class Player extends Actor {
       // small forward assist so flight feels directed, plus damping of run speed in air
       this.vel.addScaledVector(wish, 9 * dt);
       if (fx && Math.random() < 0.6) fx.jetPuff(this.pos, this.vel);
+      this.jetWasOn = true;
     } else {
+      this.jetWasOn = false;
       this.fuelDelay = Math.max(0, this.fuelDelay - dt);
       if (this.fuelDelay <= 0) this.fuel = Math.min(CONFIG.jetFuel, this.fuel + CONFIG.jetRegen * dt);
     }
 
     // ---- acceleration
     if (this.onGround && this.slideT <= 0) {
-      const speed = this.vel.x * fwd.x + this.vel.z * fwd.z;
-      const drop = speed * CONFIG.groundFriction * dt;
-      const nf = Math.max(0, 1 - drop / Math.max(0.001, Math.hypot(this.vel.x, this.vel.z)));
-      this.vel.x *= nf; this.vel.z *= nf;
+      // friction as constant deceleration (m/s^2), not a per-frame percentage:
+      // a percentage made the run cap out at half speed and made the stop feel like ice
+      const hv = Math.hypot(this.vel.x, this.vel.z);
+      if (hv > 0.001) {
+        const ns = Math.max(0, hv - CONFIG.groundFriction * dt);
+        const f = ns / hv;
+        this.vel.x *= f; this.vel.z *= f;
+      }
       this.accelerate(wish, CONFIG.runSpeed, CONFIG.groundAccel, dt);
     } else if (this.slideT > 0) {
       // low friction slide, slight steer
@@ -281,6 +294,18 @@ export class Player extends Actor {
       }
     }
 
+    // ---- drag and speed caps: momentum has to die
+    if (!this.onGround && !jetting && this.brakeT <= 0) {
+      const k = Math.max(0, 1 - CONFIG.airDrag * dt);
+      this.vel.x *= k; this.vel.z *= k;
+    }
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    if (hs > CONFIG.maxHorizontal) {
+      const f = CONFIG.maxHorizontal / hs;
+      this.vel.x *= f; this.vel.z *= f;
+    }
+    if (this.vel.y > CONFIG.maxVertical) this.vel.y = CONFIG.maxVertical;
+
     // ---- integrate
     const wasAir = !this.onGround;
     this.step(dt, level.colliders, jetting ? 0.72 : 1);
@@ -305,20 +330,54 @@ export class Player extends Actor {
     this.adsAmt += ((inp.ads ? 1 : 0) - this.adsAmt) * Math.min(1, dt * 9);
 
     const eye = this.eyePos();
-    const shakeAmt = this.shake * 0.12;
+    const shakeAmt = this.shake * 0.05;
+    const camRight = this.flatRight(new THREE.Vector3());
+    const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    let camTarget;
+    if (this.thirdPerson) {
+      const dist = 3.5 - this.adsAmt * 1.0;
+      camTarget = eye.clone()
+        .addScaledVector(back, dist)
+        .addScaledVector(camRight, 0.85)
+        .add(new THREE.Vector3(0, 0.55 - Math.sin(this.pitch) * 0.45, 0));
+      const dir = camTarget.clone().sub(eye);
+      const len = dir.length();
+      dir.normalize();
+      const hit = level.raycast(eye, dir, len);
+      if (hit) camTarget.copy(eye).addScaledVector(dir, Math.max(0.7, hit.dist - 0.3));
+    } else {
+      camTarget = eye.clone();
+    }
+    if (!this.camPos) this.camPos = camTarget.clone();
+    const damp = 1 - Math.pow(0.0009, dt);
+    this.camPos.lerp(camTarget, Math.min(1, damp));
     this.camera.position.set(
-      eye.x + bobX + (Math.random() - 0.5) * shakeAmt,
-      eye.y + bobY - this.landDip + (Math.random() - 0.5) * shakeAmt,
-      eye.z);
-    const rollTarget = -inp.moveX * 0.022 - (this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw)) * 0.0025;
+      this.camPos.x + bobX + (Math.random() - 0.5) * shakeAmt,
+      this.camPos.y + bobY - this.landDip + (Math.random() - 0.5) * shakeAmt,
+      this.camPos.z);
+    const rollTarget = -inp.moveX * 0.016 - (this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw)) * 0.0018;
     this.camera.rotation.set(0, 0, 0);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.y = this.yaw;
-    this.camera.rotation.x = this.pitch + this.recoil * 0.045;
+    this.camera.rotation.x = this.pitch + this.recoil * 0.04;
     this.camera.rotation.z = rollTarget;
-    this.camera.fov = THREE.MathUtils.lerp(78, 62, this.adsAmt);
+    this.camera.fov = THREE.MathUtils.lerp(78, 64, this.adsAmt);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+
+    // ---- body
+    const ch = this.character;
+    ch.root.position.copy(this.pos);
+    ch.root.rotation.y = this.yaw;
+    ch.dip = this.landDip * 2.2;
+    ch.animate(dt, {
+      speed: Math.hypot(this.vel.x, this.vel.z),
+      onGround: this.onGround,
+      jetting: jetting,
+      sliding: this.slideT > 0,
+      aimPitch: this.pitch,
+    });
+    ch.root.visible = this.thirdPerson && this.alive;
   }
 
   accelerate(wish, maxSpeed, accel, dt) {

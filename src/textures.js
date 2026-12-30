@@ -154,6 +154,28 @@ export function makeTextures(onStep) {
   }
   onStep && onStep();
 
+  // --- falling water: vertical streaks
+  {
+    const c = cv(S), x = c.getContext('2d');
+    x.fillStyle = '#2c7f92'; x.fillRect(0, 0, S, S);
+    const r = rnd(311);
+    for (let i = 0; i < 220; i++) {
+      const sx = r() * S, sy = r() * S, len = 20 + r() * 90, w = 0.7 + r() * 2.6;
+      const g = x.createLinearGradient(sx, sy, sx, sy + len);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.35, 'rgba(232,250,255,' + (0.35 + r() * 0.5) + ')');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g;
+      x.fillRect(sx, sy, w, len);
+    }
+    blotches(x, S, 10, 'rgba(210,245,255,ALPHA)', 0.16, 77, 20, 70);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    t.colorSpace = THREE.SRGBColorSpace;
+    T.fall = t;
+  }
+  onStep && onStep();
+
   // --- soft radial sprite for particles / dust / muzzle
   {
     const c = cv(64), x = c.getContext('2d');

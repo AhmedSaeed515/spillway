@@ -2,68 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { CONFIG, PALETTE } from './config.js';
 import { Actor } from './actor.js';
-
-function makeBody(team) {
-  const g = new THREE.Group();
-  const col = team === 'us' ? PALETTE.us : PALETTE.them;
-  const suit = new THREE.MeshStandardMaterial({ color: team === 'us' ? 0x3f6f7c : 0x7a4038, roughness: 0.72, metalness: 0.08 });
-  const glow = new THREE.MeshBasicMaterial({ color: col, toneMapped: false });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x33383f, roughness: 0.85, metalness: 0.05 });
-
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.62, 0.32), suit);
-  torso.position.y = 1.18; g.add(torso);
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.06), glow);
-  chest.position.set(0, 1.26, 0.17); g.add(chest);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), dark);
-  head.position.y = 1.6; g.add(head);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.06), glow);
-  visor.position.set(0, 1.6, 0.14); g.add(visor);
-
-  const legMat = suit;
-  const legs = [];
-  for (const s of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.72, 0.2), legMat);
-    leg.geometry.translate(0, -0.36, 0);
-    leg.position.set(s * 0.14, 0.86, 0);
-    g.add(leg); legs.push(leg);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.28), dark);
-    boot.position.set(s * 0.14, 0.07, 0.03);
-    g.add(boot);
-  }
-  const arms = [];
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.55, 0.15), suit);
-    arm.geometry.translate(0, -0.27, 0);
-    arm.position.set(s * 0.33, 1.42, 0);
-    arm.rotation.x = s < 0 ? -1.1 : -0.9;
-    g.add(arm); arms.push(arm);
-  }
-  // jet pack
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.4, 0.16), dark);
-  pack.position.set(0, 1.2, -0.22); g.add(pack);
-  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.12, 8), glow);
-  nozzle.position.set(0, 0.97, -0.24); g.add(nozzle);
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.6, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffc07a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-  flame.position.set(0, 0.62, -0.24);
-  flame.rotation.x = Math.PI;
-  flame.visible = false;
-  g.add(flame);
-  // rifle
-  const gun = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.6), dark);
-  gun.position.set(0.3, 1.22, 0.32); g.add(gun);
-  const gunTip = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.03), glow);
-  gunTip.position.set(0.3, 1.22, 0.63); g.add(gunTip);
-
-  // team marker: a small diamond that reads from any angle
-  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0),
-    new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
-  marker.position.y = 2.08;
-  g.add(marker);
-
-  g.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) { o.castShadow = true; } });
-  return { group: g, legs, arms, flame, marker, gun, head };
-}
+import { Character } from './character.js';
 
 const NAMES_US = ['RAWA', 'NOX', 'SAMIR'];
 const NAMES_THEM = ['VULTURE', 'ASH', 'KITE'];
@@ -73,9 +12,9 @@ export class Bot extends Actor {
     super(team, team === 'us' ? NAMES_US[index] : NAMES_THEM[index]);
     this.skill = skill;
     this.scene = scene;
-    const parts = makeBody(team);
+    const parts = new Character(team);
     this.parts = parts;
-    this.mesh = parts.group;
+    this.mesh = parts.root;
     scene.add(this.mesh);
     this.yaw = 0;
     this.fireCool = 0;
@@ -229,23 +168,14 @@ export class Bot extends Actor {
   }
 
   animate(dt, jetting) {
-    const p = this.parts;
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.yaw;
-    const speed = Math.hypot(this.vel.x, this.vel.z);
-    this.legPhase += dt * speed * 1.9;
-    if (this.onGround) {
-      p.legs[0].rotation.x = Math.sin(this.legPhase) * 0.7 * Math.min(1, speed / 6);
-      p.legs[1].rotation.x = -Math.sin(this.legPhase) * 0.7 * Math.min(1, speed / 6);
-    } else {
-      p.legs[0].rotation.x = THREE.MathUtils.lerp(p.legs[0].rotation.x, 0.35, dt * 4);
-      p.legs[1].rotation.x = THREE.MathUtils.lerp(p.legs[1].rotation.x, -0.25, dt * 4);
-    }
-    p.flame.visible = jetting;
-    if (jetting) {
-      p.flame.scale.set(1, 0.8 + Math.random() * 0.6, 1);
-      p.flame.material.opacity = 0.7 + Math.random() * 0.3;
-    }
-    this.mesh.position.y += Math.sin(this.animT += dt * 2) * 0.005;
+    this.parts.animate(dt, {
+      speed: Math.hypot(this.vel.x, this.vel.z),
+      onGround: this.onGround,
+      jetting: jetting,
+      sliding: false,
+      aimPitch: this.pitch || 0,
+    });
   }
 }

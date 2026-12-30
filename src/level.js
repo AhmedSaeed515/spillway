@@ -97,6 +97,65 @@ export class Level {
     plaza.receiveShadow = true;
     this.scene.add(plaza);
 
+    // ---- moat ring, spillway channel, bridges (sheet 05)
+    const wTex2 = this.tex.water.clone(); wTex2.repeat.set(9, 9); wTex2.needsUpdate = true;
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x2a6f7a, roughness: 0.12, metalness: 0.55,
+      bumpMap: wTex2, bumpScale: 0.5, transparent: true, opacity: 0.9 });
+    const moat = new THREE.Mesh(new THREE.RingGeometry(21, 26.5, 64, 1), waterMat);
+    moat.rotation.x = -Math.PI / 2; moat.position.y = 0.06;
+    this.scene.add(moat);
+    this.animated.push((t) => { wTex2.offset.set(t * 0.008, t * 0.005); });
+
+    // curbs: two continuous stone lips around the moat
+    const curbMat = new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0xa89a82, roughness: 0.9, side: THREE.DoubleSide });
+    const curbMat2 = new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0xa89a82, roughness: 0.9, side: THREE.DoubleSide });
+    for (const rad of [21, 26.5]) {
+      const lip = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad + 0.12, 0.26, 64, 1, true), curbMat2);
+      lip.position.y = 0.13; lip.receiveShadow = true;
+      this.scene.add(lip);
+      const cap = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.16, 5, 64), curbMat2);
+      cap.rotation.x = -Math.PI / 2; cap.position.y = 0.26;
+      this.scene.add(cap);
+    }
+
+    const curb = new Builder();
+
+    // spillway channel from the dam into the moat
+    const chTex2 = this.tex.stone.clone(); chTex2.repeat.set(2, 10); chTex2.needsUpdate = true;
+    const chanW = 16, chanZ0 = -62, chanZ1 = -20;
+    const channel = new THREE.Mesh(new THREE.PlaneGeometry(chanW, chanZ1 - chanZ0),
+      new THREE.MeshStandardMaterial({ map: chTex2, color: 0x5f5a52, roughness: 0.9 }));
+    channel.rotation.x = -Math.PI / 2;
+    channel.position.set(0, 0.03, (chanZ0 + chanZ1) / 2);
+    this.scene.add(channel);
+    const chanWater = new THREE.Mesh(new THREE.PlaneGeometry(chanW - 3, chanZ1 - chanZ0 - 2), waterMat);
+    chanWater.rotation.x = -Math.PI / 2;
+    chanWater.position.set(0, 0.07, (chanZ0 + chanZ1) / 2);
+    this.scene.add(chanWater);
+    for (const sx of [-1, 1]) {
+      curb.addBox(0.55, 0.26, chanZ1 - chanZ0 - 2, sx * (chanW / 2), 0.13, (chanZ0 + chanZ1) / 2, 0xa1907a, 0, 0.6);
+    }
+
+    // bridges over the moat at the four cardinal points
+    const bridgeAt = (x, z, rot, len = 9) => {
+      // deck
+      stone.addBox(len, 0.34, 5.2, x, 0.17, z, 0x9d8b74, rot, 0.45);
+      // side parapets
+      for (const side of [-1, 1]) {
+        const ox = Math.sin(rot) * side * 2.35;
+        const oz = Math.cos(rot) * side * 2.35;
+        stone.addBox(len, 0.62, 0.3, x + ox, 0.31, z + oz, 0x8d7d67, rot, 0.6);
+        stone.addBox(len, 0.14, 0.44, x + ox, 0.69, z + oz, 0xa5947c, rot, 0.6);
+      }
+      // arch shadow underneath
+      roof.addBox(len * 0.92, 0.5, 4.4, x, -0.2, z, 0x5f5245, rot, 0.5);
+      this.addCollider(len, 0.34, 5.2, x, 0.17, z);
+    };
+    bridgeAt(0, 23.8, 0, 9);
+    bridgeAt(0, -23.8, 0, 9);
+    bridgeAt(23.8, 0, Math.PI / 2, 9);
+    bridgeAt(-23.8, 0, Math.PI / 2, 9);
+
     // ---- perimeter cliffs (bound the arena)
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2;
@@ -122,13 +181,7 @@ export class Level {
       this.addCollider(10, 34, 10, tx, 17, damZ + 2);
       stone.addBox(12, 2, 12, tx, 34.5, damZ + 2, 0x6a6053, 0, 0.1);
     }
-    // spillway channel running into the town
-    const chTex = this.tex.stone.clone(); chTex.repeat.set(3, 14); chTex.needsUpdate = true;
-    const channel = new THREE.Mesh(new THREE.PlaneGeometry(18, 52),
-      new THREE.MeshStandardMaterial({ map: chTex, color: 0x7c7162, roughness: 0.85 }));
-    channel.rotation.x = -Math.PI / 2;
-    channel.position.set(0, 0.05, damZ + 38);
-    this.scene.add(channel);
+    // (the spillway channel is built with the moat below)
 
     // ---- water behind the dam
     const wTex = this.tex.water.clone(); wTex.repeat.set(6, 6); wTex.needsUpdate = true;
@@ -151,7 +204,13 @@ export class Level {
       { x: 0, z: -20, r: 9 },
       { x: 0, z: -10, r: 9 },
     ];
-    const clearOf = (x, z, pad) => clearZones.some(c => Math.hypot(x - c.x, z - c.z) < c.r + pad);
+    const clearOf = (x, z, pad) => {
+      if (clearZones.some(c => Math.hypot(x - c.x, z - c.z) < c.r + pad)) return true;
+      const r = Math.hypot(x, z);
+      if (r > 18.5 - pad && r < 29 + pad) return true;          // moat ring
+      if (Math.abs(x) < 11 + pad && z < -16) return true;        // spillway channel
+      return false;
+    };
     const rings = [
       { rad: 24, count: 10, w: [7, 11], h: [6, 15] },
       { rad: 38, count: 13, w: [8, 13], h: [7, 19] },
@@ -321,12 +380,100 @@ export class Level {
       glass.add(dg, dm, 0x14100d, 1);
     }
 
+    // ---- market stalls on the west side of the plaza
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI * 0.62 + i * 0.17;
+      const rad = 13.5 + (i % 2) * 2.2;
+      const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      const rot = -a;
+      // four posts
+      for (const [dx, dz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) {
+        stone.addBox(0.14, 2.3, 0.14, x + Math.cos(rot) * dx - Math.sin(rot) * dz, 1.15, z + Math.sin(rot) * dx + Math.cos(rot) * dz, 0x6a5540, rot, 1);
+      }
+      // striped canopy
+      roof.addBox(3.0, 0.12, 3.0, x, 2.4, z, i % 2 ? 0x9c4436 : 0x3f6b64, rot, 0.7);
+      roof.addBox(3.2, 0.1, 0.5, x, 2.5, z, 0xb08a4a, rot, 0.7);
+      // counter
+      plaster.addBox(2.4, 0.9, 1.2, x, 0.45, z + Math.cos(rot) * 0.8, 0x7d6144, rot, 0.6);
+      this.addCollider(2.4, 0.9, 1.2, x, 0.45, z + Math.cos(rot) * 0.8);
+      // crates of goods
+      stone.addBox(0.5, 0.5, 0.5, x + 0.6, 0.25, z - 0.9, 0x8a6a3f, rot, 1);
+    }
+
+    // ---- castle wall with a corner tower on the east side
+    const wallX = 30.5;
+    for (let z = -22; z <= 22; z += 4.4) {
+      stone.addBox(1.8, 7.0, 4.2, wallX, 3.5, z, 0x7f7260, 0, 0.12);
+      this.addCollider(1.8, 7.0, 4.2, wallX, 3.5, z);
+      // crenellations
+      for (const off of [-1.2, 1.2]) {
+        stone.addBox(2.2, 1.0, 1.2, wallX, 7.5, z + off, 0x8a7c69, 0, 0.3);
+      }
+    }
+    // round tower at the north corner of the wall
+    const tw = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 5.0, 15, 16),
+      new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0x8d8070, roughness: 0.9 }));
+    tw.position.set(wallX, 7.5, 24); tw.castShadow = true; tw.receiveShadow = true;
+    this.scene.add(tw);
+    this.addCollider(9, 15, 9, wallX, 7.5, 24);
+    const twRoof = new THREE.Mesh(new THREE.ConeGeometry(5.4, 4.6, 16),
+      new THREE.MeshStandardMaterial({ map: this.tex.roof, color: 0x8a4a30, roughness: 0.85 }));
+    twRoof.position.set(wallX, 17.3, 24); twRoof.castShadow = true;
+    this.scene.add(twRoof);
+    // arrow slits
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      glass.add(new THREE.PlaneGeometry(0.4, 1.2),
+        new THREE.Matrix4().compose(new THREE.Vector3(wallX + Math.cos(a) * 4.5, 10.5, 24 + Math.sin(a) * 4.5),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(Math.cos(a), Math.sin(a)), 0)), new THREE.Vector3(1, 1, 1)), 0x120d08, 1);
+    }
+
+    // ---- the wheel and the waterfalls on the dam face
+    const wheel = new THREE.Group();
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0x8a6a34, roughness: 0.5, metalness: 0.35 });
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.45, 8, 32), brassMat);
+    wheel.add(rim);
+    const rim2 = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.22, 6, 32), brassMat);
+    rim2.position.z = 1.1; wheel.add(rim2);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.34, 11.6, 0.3), brassMat);
+      spoke.rotation.z = a; wheel.add(spoke);
+      const bucket = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 1.9), brassMat);
+      bucket.position.set(Math.cos(a) * 6.2, Math.sin(a) * 6.2, 0.5);
+      bucket.rotation.z = a; wheel.add(bucket);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.6, 12), brassMat);
+    hub.rotation.x = Math.PI / 2; wheel.add(hub);
+    wheel.position.set(-19, 8.5, damZ + 7.4);
+    wheel.castShadow = true;
+    this.scene.add(wheel);
+    this.animated.push((t) => { wheel.rotation.z = -t * 0.22; });
+
+    // waterfalls: three sheets of moving water down the dam face into the channel
+    const fallTex = this.tex.fall.clone(); fallTex.repeat.set(1.2, 2.2); fallTex.needsUpdate = true;
+    const fallMat = new THREE.MeshStandardMaterial({ map: fallTex, color: 0xd8f4ff, roughness: 0.3,
+      metalness: 0.15, transparent: true, opacity: 0.88, emissive: 0x2a6f80, emissiveIntensity: 0.55, side: THREE.DoubleSide });
+    for (const fx of [-6.4, 0, 6.4]) {
+      const fall = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 24, 1, 1), fallMat);
+      fall.position.set(fx, 12.4, damZ + 6.3);
+      this.scene.add(fall);
+      const foam = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 4.5),
+        new THREE.MeshBasicMaterial({ color: 0xcdeef5, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+      foam.rotation.x = -Math.PI / 2;
+      foam.position.set(fx, 0.2, damZ + 9.5);
+      this.scene.add(foam);
+    }
+    this.animated.push((t) => { fallTex.offset.y = -t * 0.55; });
+
     // ---- palms around the plaza and along the streets
     const palmSpots = [];
     for (let i = 0; i < 22; i++) {
       const a = (i / 22) * Math.PI * 2 + r() * 0.2;
       const rad = 20 + r() * 26;
       const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      const rr = Math.hypot(x, z);
+      if (rr > 19 && rr < 28.5) continue;
       if (clearOf(x, z, 1)) continue;
       if (blocks.some(b => Math.abs(b.x - x) < b.w * 0.6 && Math.abs(b.z - z) < b.d * 0.6)) continue;
       palmSpots.push([x, z]);
@@ -369,6 +516,13 @@ export class Level {
       this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireMat));
     }
 
+    // curbs join the stone batch
+    if (!curb.empty) {
+      const curbMesh = new THREE.Mesh(curb.build(), new THREE.MeshStandardMaterial({ map: this.tex.stone, vertexColors: true, roughness: 0.92 }));
+      curbMesh.receiveShadow = true; curbMesh.castShadow = true;
+      this.scene.add(curbMesh);
+    }
+
     // ---- build meshes
     const mkMesh = (builder, mat, shadow = true) => {
       if (builder.empty) return null;
@@ -390,10 +544,10 @@ export class Level {
   buildNode() {
     const grp = new THREE.Group();
     const R = CONFIG.nodeRadius + 1.6;
-    const brass = new THREE.MeshStandardMaterial({ color: 0xe0b96a, roughness: 0.45, metalness: 0.32, emissive: 0x2a1c06, emissiveIntensity: 0.35 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0x8f6f38, roughness: 0.55, metalness: 0.28 });
     const darkMetal = new THREE.MeshStandardMaterial({ color: 0x454b52, roughness: 0.62, metalness: 0.22 });
     const stoneMat = new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0x9c8f7c, roughness: 0.85 });
-    const hazard = new THREE.MeshStandardMaterial({ color: 0xe8b93c, roughness: 0.7, metalness: 0.2, emissive: 0x3a2a00, emissiveIntensity: 0.4 });
+    const hazard = new THREE.MeshStandardMaterial({ color: 0xb08a2c, roughness: 0.75, metalness: 0.15 });
 
     // stepped platform: three discs, brass rims
     const steps = [[R + 2.6, 0.28], [R + 1.2, 0.30], [R, 0.34]];
@@ -421,11 +575,15 @@ export class Level {
       grp.add(m);
     }
 
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.45, R - 0.45, 0.06, 48), stoneMat);
+    deck.position.y = topY + 0.02; deck.receiveShadow = true;
+    grp.add(deck);
+
     // radial spokes
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const sp = new THREE.Mesh(new THREE.BoxGeometry(R * 0.86, 0.06, 0.3), brass);
-      sp.position.set(Math.cos(a) * (R * 0.5), topY + 0.02, Math.sin(a) * (R * 0.5));
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(R * 0.8, 0.04, 0.12), brass);
+      sp.position.set(Math.cos(a) * (R * 0.55), topY + 0.012, Math.sin(a) * (R * 0.55));
       sp.rotation.y = -a;
       grp.add(sp);
     }
@@ -437,8 +595,11 @@ export class Level {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 2.1, 8), darkMetal);
       post.position.set(px, topY + 1.05, pz); post.castShadow = true;
       grp.add(post);
-      const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: PALETTE.node, toneMapped: false }));
-      cap.position.set(px, topY + 2.2, pz);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.26, 8), brass);
+      head.position.set(px, topY + 2.19, pz);
+      grp.add(head);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.07, 10), new THREE.MeshBasicMaterial({ color: PALETTE.node, toneMapped: false }));
+      cap.position.set(px, topY + 2.36, pz);
       grp.add(cap);
     }
 
