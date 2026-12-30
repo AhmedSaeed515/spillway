@@ -389,54 +389,103 @@ export class Level {
 
   buildNode() {
     const grp = new THREE.Group();
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(CONFIG.nodeRadius + 1.2, CONFIG.nodeRadius + 2.2, 0.7, 32),
-      new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0x9c8f7c, roughness: 0.8 }));
-    plinth.position.y = 0.35; plinth.receiveShadow = true;
-    grp.add(plinth);
+    const R = CONFIG.nodeRadius + 1.6;
+    const brass = new THREE.MeshStandardMaterial({ color: 0xe0b96a, roughness: 0.45, metalness: 0.32, emissive: 0x2a1c06, emissiveIntensity: 0.35 });
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x454b52, roughness: 0.62, metalness: 0.22 });
+    const stoneMat = new THREE.MeshStandardMaterial({ map: this.tex.stone, color: 0x9c8f7c, roughness: 0.85 });
+    const hazard = new THREE.MeshStandardMaterial({ color: 0xe8b93c, roughness: 0.7, metalness: 0.2, emissive: 0x3a2a00, emissiveIntensity: 0.4 });
 
-    const ringMat = new THREE.MeshBasicMaterial({ color: PALETTE.node, toneMapped: false, transparent: true, opacity: 0.9 });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(CONFIG.nodeRadius - 0.4, 0.09, 6, 64), ringMat);
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.72;
-    grp.add(ring);
+    // stepped platform: three discs, brass rims
+    const steps = [[R + 2.6, 0.28], [R + 1.2, 0.30], [R, 0.34]];
+    let y = 0;
+    for (const [r, h] of steps) {
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.25, h, 48), stoneMat);
+      d.position.y = y + h / 2; d.receiveShadow = true; d.castShadow = true;
+      grp.add(d);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.06, 6, 56), brass);
+      rim.rotation.x = -Math.PI / 2; rim.position.y = y + h;
+      grp.add(rim);
+      this.addCollider(r * 1.86, h + 0.02, r * 1.86, 0, y + h / 2, 0);
+      y += h;
+    }
+    const topY = y;
 
-    const inner = new THREE.Mesh(new THREE.TorusGeometry(CONFIG.nodeRadius - 1.6, 0.05, 6, 48), ringMat.clone());
-    inner.rotation.x = -Math.PI / 2; inner.position.y = 0.74;
+    // hazard-striped edge ring
+    const segs = 28;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const w = (Math.PI * 2 * R) / segs * 0.94;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.09, 0.34), i % 2 ? hazard : darkMetal);
+      m.position.set(Math.cos(a) * (R - 0.2), topY + 0.03, Math.sin(a) * (R - 0.2));
+      m.rotation.y = -a;
+      grp.add(m);
+    }
+
+    // radial spokes
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(R * 0.86, 0.06, 0.3), brass);
+      sp.position.set(Math.cos(a) * (R * 0.5), topY + 0.02, Math.sin(a) * (R * 0.5));
+      sp.rotation.y = -a;
+      grp.add(sp);
+    }
+
+    // four posts with emissive caps
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const px = Math.cos(a) * (R - 1.1), pz = Math.sin(a) * (R - 1.1);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 2.1, 8), darkMetal);
+      post.position.set(px, topY + 1.05, pz); post.castShadow = true;
+      grp.add(post);
+      const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: PALETTE.node, toneMapped: false }));
+      cap.position.set(px, topY + 2.2, pz);
+      grp.add(cap);
+    }
+
+    // central emitter: brass drum + light column
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 0.9, 16), brass);
+    drum.position.y = topY + 0.45; drum.castShadow = true;
+    grp.add(drum);
+    const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.5, 16),
+      new THREE.MeshBasicMaterial({ color: 0x9ffff2, toneMapped: false }));
+    emitter.position.y = topY + 1.05;
+    grp.add(emitter);
+
+    const beamMat = new THREE.MeshBasicMaterial({ color: PALETTE.node, transparent: true, opacity: 0.2,
+      toneMapped: false, side: THREE.DoubleSide, depthWrite: false });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.5, 30, 18, 1, true), beamMat);
+    beam.position.y = topY + 15.5;
+    grp.add(beam);
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 30, 12, 1, true), beamMat.clone());
+    inner.material.opacity = 0.34;
+    inner.position.y = topY + 15.5;
     grp.add(inner);
 
-    // central pylon
-    const pylMat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.5, metalness: 0.6 });
-    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 4.2, 8), pylMat);
-    pylon.position.y = 2.8; pylon.castShadow = true;
-    grp.add(pylon);
-    const coreMat = new THREE.MeshBasicMaterial({ color: PALETTE.node, toneMapped: false });
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), coreMat);
-    core.position.y = 5.4;
-    grp.add(core);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.05, 5, 40),
-      new THREE.MeshBasicMaterial({ color: 0x9ffff2, toneMapped: false, transparent: true, opacity: 0.7 }));
-    halo.position.y = 5.4; halo.rotation.x = Math.PI / 2.4;
+    const ringMat = new THREE.MeshBasicMaterial({ color: PALETTE.node, toneMapped: false, transparent: true, opacity: 0.85 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R - 0.55, 0.08, 6, 72), ringMat);
+    ring.rotation.x = -Math.PI / 2; ring.position.y = topY + 0.16;
+    grp.add(ring);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.05, 6, 44),
+      new THREE.MeshBasicMaterial({ color: 0x9ffff2, toneMapped: false, transparent: true, opacity: 0.65 }));
+    halo.position.y = topY + 2.9; halo.rotation.x = Math.PI / 2.6;
     grp.add(halo);
-    const beamMat = new THREE.MeshBasicMaterial({ color: PALETTE.node, transparent: true, opacity: 0.14, toneMapped: false, side: THREE.DoubleSide, depthWrite: false });
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.6, 26, 14, 1, true), beamMat);
-    beam.position.y = 14;
-    grp.add(beam);
 
-    const light = new THREE.PointLight(PALETTE.node, 22, 34, 2);
-    light.position.set(0, 5.5, 0);
+    const light = new THREE.PointLight(PALETTE.node, 30, 40, 2);
+    light.position.set(0, topY + 2, 0);
     grp.add(light);
 
     this.scene.add(grp);
-    this.node = { group: grp, core, halo, ring, inner, beam, light, ringMat };
-    this.animated.push((t, dt) => {
-      core.rotation.y = t * 0.8;
-      core.rotation.x = Math.sin(t * 0.7) * 0.25;
-      halo.rotation.z = t * 0.5;
-      inner.rotation.z = -t * 0.3;
-      const pulse = 0.55 + Math.sin(t * 2.2) * 0.18;
-      beamMat.opacity = 0.1 + pulse * 0.08;
+    this.node = { group: grp, core: emitter, halo, ring, beam, light, ringMat };
+    this.animated.push((t) => {
+      emitter.rotation.y = t * 0.6;
+      halo.rotation.z = t * 0.4;
+      const pulse = 0.5 + Math.sin(t * 1.8) * 0.18;
+      beamMat.opacity = 0.14 + pulse * 0.1;
+      inner.material.opacity = 0.24 + pulse * 0.14;
+      ringMat.opacity = 0.6 + pulse * 0.35;
     });
-    // node is walkable: no collider on the plinth, just a step
     this.nodeCenter = new THREE.Vector3(0, 0, 0);
+    this.nodeTop = topY;
   }
 
   buildSky() {

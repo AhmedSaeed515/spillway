@@ -21,8 +21,8 @@ export class Weapon {
   buildModel() {
     const g = new THREE.Group();
 
-    const gunmetal = new THREE.MeshStandardMaterial({ color: 0x585f66, roughness: 0.38, metalness: 0.72 });
-    const steel = new THREE.MeshStandardMaterial({ color: 0x8d959c, roughness: 0.28, metalness: 0.85 });
+    const gunmetal = new THREE.MeshStandardMaterial({ color: 0x6e767e, roughness: 0.42, metalness: 0.34 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x9aa2a9, roughness: 0.32, metalness: 0.42 });
     const polymer = new THREE.MeshStandardMaterial({ color: 0x2f3439, roughness: 0.78, metalness: 0.08 });
     const rubber = new THREE.MeshStandardMaterial({ color: 0x1e2124, roughness: 0.95, metalness: 0.02 });
     const accent = new THREE.MeshStandardMaterial({ color: 0xffb35c, emissive: 0xff7a22, emissiveIntensity: 1.6, roughness: 0.5 });
