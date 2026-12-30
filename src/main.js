@@ -176,6 +176,7 @@ function setupAfterLoad() {
     },
     setInput(obj) { Object.assign(player.input, obj); },
     swap: () => switchWeapon(),
+    get hud() { return hud; },
     aimAtEnemy(i = 0) {
       const e = match.themTeam[i];
       if (!e) return;

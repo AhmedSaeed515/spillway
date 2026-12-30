@@ -57,7 +57,9 @@ export class Input {
       if (!this.enabled) return;
       e.preventDefault();
       this.touch.stickId = e.pointerId;
-      stickZone.setPointerCapture(e.pointerId);
+      // capture can throw when the pointer is already gone; movement must not
+      // depend on it, so the stick still tracks without capture
+      try { stickZone.setPointerCapture(e.pointerId); } catch (_) {}
       const r = stickZone.getBoundingClientRect();
       this.touch.originX = r.left + r.width / 2;
       this.touch.originY = r.top + r.height / 2;
@@ -82,7 +84,7 @@ export class Input {
       e.preventDefault();
       this.touch.lookId = e.pointerId;
       this.touch.lastX = e.clientX; this.touch.lastY = e.clientY;
-      lookZone.setPointerCapture(e.pointerId);
+      try { lookZone.setPointerCapture(e.pointerId); } catch (_) {}
     });
     lookZone.addEventListener('pointermove', (e) => {
       if (this.touch.lookId !== e.pointerId) return;
