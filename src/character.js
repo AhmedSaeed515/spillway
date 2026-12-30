@@ -4,6 +4,21 @@ import * as THREE from '../vendor/three.module.min.js';
 import { getBodyGeo } from './body.js';
 import { buildSkeleton, Poser, JOINTS } from './rig.js';
 
+// plume: a cone with its mouth at the origin, fading to nothing along its length
+function plumeGeometry(len, rad) {
+  const g = new THREE.ConeGeometry(rad, len, 10, 1, true);
+  g.translate(0, -len / 2, 0);
+  const pos = g.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.min(1, Math.max(0, -pos.getY(i) / len));
+    const v = Math.pow(1 - t, 1.6);
+    col[i * 3] = v; col[i * 3 + 1] = v; col[i * 3 + 2] = v;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 export const TEAMS = {
   us: { main: 0x1e8fa0, mainDark: 0x145f6b, gold: 0xd8a53c, visor: 0x4fe8ff, jet: 0x7ff2ff, cloth: 0x2a4c52 },
   them: { main: 0x8e2f24, mainDark: 0x5c1d16, gold: 0xc98f30, visor: 0xff9a4a, jet: 0xffa855, cloth: 0x4a2420 },
@@ -61,7 +76,7 @@ export class Character {
     this.flames = [];
     this.nozzles = [];
     this.thrusters = [];
-    const jetMat = new THREE.MeshBasicMaterial({ color: c.jet, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const jetMat = new THREE.MeshBasicMaterial({ color: c.jet, vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x39434b, roughness: 0.5, metalness: 0.55 });
     this.jetMat = jetMat;
     for (const s of [-1, 1]) {
@@ -83,10 +98,7 @@ export class Character {
 
       const plume = new THREE.Group();
       plume.position.set(s * 0.26, 1.30, -0.36);
-      plume.rotation.x = Math.PI - 0.38;   // down and back in root space, which carries yaw only
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.085, 1.3, 10, 1, true), jetMat);
-      f.position.y = -0.65;
-      plume.add(f);
+      plume.add(new THREE.Mesh(plumeGeometry(0.7, 0.095), jetMat));
       plume.visible = false;
       this.root.add(plume);
       this.flames.push(plume);
@@ -140,11 +152,17 @@ export class Character {
     // jets
     const on = this.jetAmt > 0.06;
     this.jetMat.opacity = 0.45 + this.jetAmt * 0.5;
+    if (!this._wp) { this._wp = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._qd = new THREE.Quaternion(); this._d = new THREE.Vector3(); this._neg = new THREE.Vector3(0, -1, 0); }
+    this.root.getWorldQuaternion(this._q);
+    // world direction: down and back in player space, never derived from a bone
+    this._d.set(0, -1, -0.45).normalize().applyQuaternion(this._q);
+    this._qd.setFromUnitVectors(this._neg, this._d);
     for (let i = 0; i < this.flames.length; i++) {
-      const w = this.thrusters[i].getWorldPosition(this._wp || (this._wp = new THREE.Vector3()));
+      const w = this.thrusters[i].getWorldPosition(this._wp);
       const local = this.root.worldToLocal(w.clone());
       this.flames[i].position.copy(local);
       this.nozzles[i].position.copy(local);
+      this.flames[i].quaternion.copy(this._q).invert().multiply(this._qd);
     }
     for (const f of this.flames) {
       f.visible = on;
