@@ -56,31 +56,47 @@ export class Character {
     this.hitT = 0;
     this.forceRun = false;   // locomotion: low hover-glide unless this is on
 
-    // jets on the back, at the wing roots
+    // jets: one thruster per side, hung off the wing root bone so the plume
+    // inherits the wing's sweep instead of sitting on the hip
     this.flames = [];
     this.nozzles = [];
+    this.thrusters = [];
     const jetMat = new THREE.MeshBasicMaterial({ color: c.jet, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x39434b, roughness: 0.5, metalness: 0.55 });
+    this.jetMat = jetMat;
     for (const s of [-1, 1]) {
-      const n = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.095, 0.2, 8),
-        new THREE.MeshStandardMaterial({ color: 0x39434b, roughness: 0.5, metalness: 0.55 }));
-      n.position.set(s * 0.16, 1.22, -0.28);
-      n.rotation.x = 0.22;
-      this.body.add(n);
+      const boneName = s < 0 ? 'wingRootL' : 'wingRootR';
+      const j = JOINTS[boneName];
+      // an invisible anchor on the wing root bone: it carries the emitter point
+      // through the wing's sweep, but not the plume's direction
+      const anchor = new THREE.Group();
+      anchor.position.set(s * 0.26 - j[0], 1.30 - j[1], -0.36 - j[2]);
+      this.bones[boneName].add(anchor);
+      this.thrusters.push(anchor);
+
+      // nozzle and plume live in body space so the plume always trails
+      // down and back, whatever the wing bone is doing
+      const n = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.16, 8), nozzleMat);
+      n.position.set(s * 0.26, 1.30, -0.36);
+      this.pose.add(n);
       this.nozzles.push(n);
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.0, 8), jetMat);
-      f.position.set(s * 0.16, 0.72, -0.33);
-      f.rotation.x = Math.PI;
-      f.rotation.z = s * 0.13;
-      f.visible = false;
-      this.body.add(f);
-      this.flames.push(f);
+
+      const plume = new THREE.Group();
+      plume.position.set(s * 0.26, 1.30 - 0.95, -0.36);
+      plume.rotation.x = Math.PI + 0.5;
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.5, 8), jetMat);
+      f.position.y = -0.25;
+      plume.add(f);
+      plume.visible = false;
+      this.pose.add(plume);
+      this.flames.push(plume);
     }
 
     // visor glow over the face
     this.visor = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.055),
       new THREE.MeshBasicMaterial({ color: c.visor, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    this.visor.position.set(0, 1.62, 0.19);
-    this.body.add(this.visor);
+    this.visor.position.set(0, 1.62 - JOINTS.head[1], 0.19 - JOINTS.head[2]);
+    this.bones.head.add(this.visor);
 
     this.t = Math.random() * 6.28;
     this.lean = 0;
@@ -123,12 +139,18 @@ export class Character {
 
     // jets
     const on = this.jetAmt > 0.06;
+    this.jetMat.opacity = 0.45 + this.jetAmt * 0.5;
+    for (let i = 0; i < this.flames.length; i++) {
+      const w = this.thrusters[i].getWorldPosition(this._wp || (this._wp = new THREE.Vector3()));
+      const local = this.pose.worldToLocal(w.clone());
+      this.flames[i].position.copy(local);
+      this.nozzles[i].position.copy(local);
+    }
     for (const f of this.flames) {
       f.visible = on;
       if (on) {
-        const k = this.jetAmt * (0.72 + Math.random() * 0.5);
-        f.scale.set(0.9 + Math.random() * 0.28, k * 1.45, 0.9 + Math.random() * 0.28);
-        f.material.opacity = 0.5 + this.jetAmt * 0.5;
+        const k = this.jetAmt * (0.75 + Math.random() * 0.45);
+        f.scale.set(0.85 + Math.random() * 0.25, k * 1.25, 0.85 + Math.random() * 0.25);
       }
     }
     this.visor.material.opacity = 0.55 + Math.sin(this.t * 2.3) * 0.12 + this.jetAmt * 0.2;

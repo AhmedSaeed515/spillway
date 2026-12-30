@@ -83,14 +83,19 @@ function weld(positions, indices) {
 
 // colour ramps live here so the whole look is in one place
 const PAL = {
-  plate: new THREE.Color(0x1b8496),      // his player concept plate
+  plate: new THREE.Color(0x1b8496),      // his player concept plate, both teams keep it
   plateDark: new THREE.Color(0x0a3f49),
-  cloth: new THREE.Color(0x8fb2b6),      // wing membrane, much lighter than the plate
-  clothLight: new THREE.Color(0xc2d8d8),
-  metal: new THREE.Color(0x333a41),      // rifle, spars: dark steel, not teal
+  cloth: new THREE.Color(0x86a8ad),      // wing membrane, lighter than the plate
+  clothLight: new THREE.Color(0xb6ccce),
+  spar: new THREE.Color(0x2c363d),       // wing frame: leading edge and spars
+  sparLight: new THREE.Color(0x55636c),
+  metal: new THREE.Color(0x5f6b77),      // rifle: lifted a couple of values off the gloves
+  metalSheen: new THREE.Color(0xa8b8c4),
   dark: new THREE.Color(0x0a1013),       // under-suit
   visor: new THREE.Color(0xd8fbff),
 };
+// team colour lives only on accents, never on the armour
+const ACCENT = { us: new THREE.Color(0x4fe8ff), them: new THREE.Color(0xff7a34) };
 
 // boots at y=0, 1.8 m to the top of the head (wings go higher, that is fine)
 export const BODY_SCALE = 0.994;
@@ -109,41 +114,72 @@ export function buildBody(glb, team) {
   geo.computeVertexNormals();
   geo.computeBoundingBox();
   const bb = geo.boundingBox;
-  geo.setAttribute('color', new THREE.BufferAttribute(colourise(positions, geo, team), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colourise(positions, geo.attributes.normal.array, team), 3));
   skinGeometry(geo);
   geo.userData.bb = bb;
   return geo;
 }
 
-function colourise(pos, geo, team) {
+const smooth = (v, a, b) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const band = (v, centre, half) => 1 - smooth(Math.abs(v - centre), half * 0.55, half);
+// cheap deterministic hash so membrane panels do not band on a smooth gradient
+const hash = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+
+// wing geometry, measured off the mesh: span on |x| 0.45..0.94, chord on z -0.507..-0.185
+const WING = { root: 0.45, tip: 0.94, lead: -0.507, trail: -0.185 };
+const SPARS = [0.17, 0.39, 0.61, 0.83];   // fractions of span, running out from the root
+
+function colourise(pos, nrm, team) {
   const n = pos.length / 3;
   const col = new Float32Array(n * 3);
-  const bb = geo.boundingBox;
-  const cy = (bb.min.y + bb.max.y) / 2;
   const c = new THREE.Color();
-  const team_ = team === 'them' ? { plate: 0x8e2f24, plateDark: 0x4a140f, cloth: 0xbd9484, clothLight: 0xd9bcae, visor: 0xffd2a8 } : null;
-  const plate = new THREE.Color(team_ ? team_.plate : PAL.plate);
-  const plateDark = new THREE.Color(team_ ? team_.plateDark : PAL.plateDark);
-  const cloth = new THREE.Color(team_ ? team_.cloth : PAL.cloth);
-  const clothLight = new THREE.Color(team_ ? team_.clothLight : PAL.clothLight);
-  const visor = new THREE.Color(team_ ? team_.visor : PAL.visor);
-  const smooth = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+  const accent = ACCENT[team === 'them' ? 'them' : 'us'];
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
     const ax = Math.abs(x);
-    const wing = smooth(ax, 0.38, 0.50);           // the membranes sweep wide on x
-    const spar = wing * smooth(z, -0.34, -0.24);   // the leading edge of each wing
+    const ny = nrm[i * 3 + 1];
+    const wing = smooth(ax, 0.38, 0.50);
     const rifle = smooth(z, 0.19, 0.27) * smooth(y, 0.58, 0.68) * (1 - smooth(y, 1.34, 1.44)) * (1 - smooth(ax, 0.32, 0.42));
     const head = smooth(y, 1.55, 1.66);
     const visorBand = smooth(y, 1.58, 1.63) * (1 - smooth(y, 1.72, 1.77)) * smooth(z, 0.06, 0.14) * (1 - smooth(ax, 0.10, 0.16));
-    const legs = 1 - smooth(y, 0.55, 0.95);        // shins and boots read as under-suit
+    const legs = 1 - smooth(y, 0.55, 0.95);
     const core = (1 - smooth(ax, 0.10, 0.18)) * (1 - smooth(Math.abs(z + 0.05), 0.05, 0.22));
 
-    c.copy(plate).lerp(plateDark, 0.35 * (1 - head) * (1 - wing));
-    c.lerp(cloth, wing); c.lerp(clothLight, wing * 0.6 * (1 - spar));
-    c.lerp(PAL.metal, Math.max(spar * 0.85, rifle));
-    c.lerp(PAL.dark, Math.max(legs * 0.75, core * 0.8) * (1 - wing) * (1 - head));
-    c.lerp(visor, visorBand);
+    // --- wing: frame, spars, panelled membrane, rim
+    const span = Math.min(1, Math.max(0, (ax - WING.root) / (WING.tip - WING.root)));
+    const chord = Math.min(1, Math.max(0, (z - WING.lead) / (WING.trail - WING.lead)));
+    let sparLine = 0;
+    for (const s0 of SPARS) sparLine = Math.max(sparLine, band(span, s0, 0.045));
+    const leadingEdge = 1 - smooth(chord, 0.02, 0.12);
+    const frame = Math.max(leadingEdge, sparLine * 0.85, 1 - smooth(span, 0.0, 0.05));
+    // membrane panels between the spars, each one a slightly different value
+    let panel = 0; for (const s0 of SPARS) if (span > s0) panel++;
+    const panelTone = (hash(panel, 3.1) - 0.5) * 0.16;
+    const ripple = 0.05 * Math.sin(span * 21 + chord * 9) + 0.04 * (hash(Math.round(span * 40), Math.round(chord * 12)) - 0.5);
+    const membrane = PAL.cloth.clone().lerp(PAL.clothLight, 0.45 * (1 - chord) + 0.2 * panelTone * 4 * 0.25);
+    membrane.offsetHSL(0, 0, panelTone + ripple);
+    // the rim: the outer edge of the wing and the trailing edge catch the light
+    const rim = Math.max(1 - smooth(span, 0.90, 0.99), smooth(chord, 0.90, 0.99) * 0.6);
+
+    c.copy(PAL.plate).lerp(PAL.plateDark, 0.35 * (1 - head) * (1 - wing));
+    c.lerp(membrane, wing);
+    c.lerp(PAL.sparLight, wing * frame * 0.35);
+    c.lerp(PAL.spar, wing * frame * 0.85);
+    c.lerp(PAL.clothLight, wing * rim * 0.55);
+
+    // --- rifle: lifted value with a sheen along the top of the barrel
+    c.lerp(PAL.metal, rifle);
+    c.lerp(PAL.metalSheen, rifle * Math.max(0, ny) * 0.55);
+
+    c.lerp(PAL.dark, Math.max(legs * 0.75, core * 0.8) * (1 - wing) * (1 - head) * (1 - rifle * 0.6));
+
+    // --- team colour on accents only: visor, shoulder caps, spine stripe
+    const shoulder = smooth(ax, 0.20, 0.26) * (1 - smooth(ax, 0.34, 0.40)) * smooth(y, 1.28, 1.34) * (1 - smooth(y, 1.46, 1.52));
+    const spine = (1 - smooth(ax, 0.07, 0.12)) * smooth(-z, 0.10, 0.16) * smooth(y, 0.85, 0.95) * (1 - smooth(y, 1.45, 1.52));
+    const accentW = Math.max(visorBand, shoulder * 0.9, spine * 0.8);
+    c.lerp(accent, accentW);
+    c.lerp(PAL.visor, visorBand * 0.75);
+
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
   return col;

@@ -364,6 +364,12 @@ export class Player extends Actor {
     this.camera.fov = THREE.MathUtils.lerp(78, 64, this.adsAmt);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
+    if (window.__camOverride) {   // debug frames only
+      const o = window.__camOverride;
+      this.camera.position.set(o.pos[0], o.pos[1], o.pos[2]);
+      this.camera.lookAt(o.look[0], o.look[1], o.look[2]);
+      this.camera.updateMatrixWorld();
+    }
 
     // ---- body
     const ch = this.character;

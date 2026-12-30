@@ -115,6 +115,8 @@ export class Actor {
     if (!this.alive) return false;
     this.health -= amount;
     this.lastHurt = now;
+    const ch = this.character || this.parts;
+    if (ch) ch.hitT = 1;
     if (attacker) attacker.damageDealt += Math.min(amount, Math.max(0, amount));
     if (this.health <= 0) {
       this.health = 0;

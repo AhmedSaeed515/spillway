@@ -145,6 +145,7 @@ function setupAfterLoad() {
     start: () => startMatch(),
     state: () => state,
     player, weapon, match, camera, scene, level, input,
+    stats: () => ({ fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, texs: renderer.info.memory.textures }),
     pose(opts = {}) {
       if (opts.pos) player.pos.set(opts.pos[0], opts.pos[1], opts.pos[2]);
       if (opts.yaw !== undefined) player.yaw = opts.yaw;

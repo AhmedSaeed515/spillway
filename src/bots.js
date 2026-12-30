@@ -20,6 +20,7 @@ export class Bot extends Actor {
     this.fireCool = 0;
     this.burst = 0;
     this.aimError = new THREE.Vector3();
+    this.aimAmt = 0;
     this.aimTarget = new THREE.Vector3();
     this.thinkT = Math.random() * 0.4;
     this.strafeDir = Math.random() > 0.5 ? 1 : -1;
@@ -162,6 +163,9 @@ export class Bot extends Actor {
       if (l > 0.01 && l < 1.5) this.vel.addScaledVector(d.normalize(), (1.5 - l) * 12 * dt * 3);
     }
 
+    const wantAim = (this.target && this.target.alive) ? 1 : 0;
+    this.aimAmt += (wantAim - this.aimAmt) * Math.min(1, dt * 5);
+
     this.step(dt, level.colliders, jetting ? 0.75 : 1);
     this.regen(dt, now);
     this.animate(dt, jetting);
@@ -176,6 +180,7 @@ export class Bot extends Actor {
       jetting: jetting,
       sliding: false,
       aimPitch: this.pitch || 0,
+      aim: this.aimAmt,
     });
   }
 }
